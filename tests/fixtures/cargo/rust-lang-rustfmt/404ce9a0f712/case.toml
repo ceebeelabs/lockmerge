@@ -1,0 +1,23 @@
+repository = "https://github.com/rust-lang/rustfmt.git"
+license = "MIT OR Apache-2.0"
+merge_commit = "404ce9a0f712489785fb824cac2893548f1fab25"
+parents = ["9fd6101d0982d1cc7e548775f0eed3e2c32f4346", "84ff0013c25cd96995f61253b0b8da74e32d12ea"]
+base_commit = "c3a51111061e65a08ebce05c42e0d89ee1fae83a"
+lockfile_path = "Cargo.lock"
+origin = "pr-branch"
+pull_request = 4762
+ours_is = "parent1"
+kind = "reachable"
+foreign_ids_count = 0
+foreign_ids = []
+extractor_version = "0.0.0"
+extracted_on = "2026-11-30"
+index_tree_sha256 = "9f39a06ca6d069beee75cfd8917e0bb619b276f7185672913904fec1b8344f9a"
+manifests_tree_sha256 = "3285a33bbb695fb560d29542aa0ec56f271e8b59551ba8c153a7da241908e115"
+index_originals_sha256 = "fb72b6ce648b8eab37249a6429648eb39874596fcb436e97f5806f783b495af7"
+
+[sha256]
+"base" = "731e824ce40cb9be356947bd50c0be325e1b8c34f1ce02d3c5f5770ef5b2bd75"
+"ours" = "a56fae2041672b3b3f953ad2c9f8cb4fb02da97757145f9374431221e098a850"
+"theirs" = "8588504726552228de90d374daeefd0492a87593fc6285ebb8e16c9eb89fced3"
+"expected" = "6393e7d60c239a82d509468a0753202501b0487bbd1b6c6a343be0ad9d55e9b6"

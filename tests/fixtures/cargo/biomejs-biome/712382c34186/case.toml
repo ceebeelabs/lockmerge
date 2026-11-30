@@ -1,0 +1,21 @@
+repository = "https://github.com/biomejs/biome.git"
+license = "MIT OR Apache-2.0"
+merge_commit = "712382c34186f74648474bc16bfb9ccf7a0aab5c"
+parents = ["773c67360bdb9beebf6d55564ae3ea7eb785bdb3", "24e51d6edebaee0ffb938bc20633d9c3403110c9"]
+base_commit = "001f94f696d9baca3c231d39895a01d4dd528d52"
+lockfile_path = "Cargo.lock"
+ours_is = "parent1"
+kind = "reachable"
+foreign_ids_count = 0
+foreign_ids = []
+extractor_version = "0.0.0"
+extracted_on = "2026-11-30"
+index_tree_sha256 = "5d74037bf65e9557f0924f9ed06a4fb125475627fafb6f8d04d02093a1286f6a"
+manifests_tree_sha256 = "a2768e8aea7eabb9d58eeaccec4a2a67fd060d9d7e762fa465685cbe5e435a39"
+index_originals_sha256 = "4735ea7320ea264909024d7e4ba48396b21da144e851fda4d7bacc7508ac0abf"
+
+[sha256]
+"base" = "faaace9d121ccb944a0e5e27123ca5c2bc6736de40e7ae0c2a0abb818df1a1aa"
+"ours" = "06b598d5dbf4e6b166e5fcea9018142cb52d5ca801675daebcda726301d4604a"
+"theirs" = "a75960750e373308f45fe6931284cbd900c08f9b46e5320db9f23f3e0caa712c"
+"expected" = "a75960750e373308f45fe6931284cbd900c08f9b46e5320db9f23f3e0caa712c"

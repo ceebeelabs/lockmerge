@@ -1,0 +1,23 @@
+repository = "https://github.com/astral-sh/ruff.git"
+license = "MIT"
+merge_commit = "499819d60d9980b4aa28b0ad667469efd0c4921c"
+parents = ["c7b97836a069020ccb9254503b5b54cc5066d285", "afe0b4e200f269b2582b98b5a174eaf5d81d6431"]
+base_commit = "2965c98cb5b4fbce65aa9a271da1c38b6730ba80"
+lockfile_path = "Cargo.lock"
+origin = "pr-branch"
+pull_request = 25571
+ours_is = "parent1"
+kind = "reachable"
+foreign_ids_count = 0
+foreign_ids = []
+extractor_version = "0.0.0"
+extracted_on = "2026-11-30"
+index_tree_sha256 = "d120067c50b5d01b692837416ab45935efd1dae8ad3528e926658909a7047455"
+manifests_tree_sha256 = "e824dac8d1c2197a8177911bbeeb5c50411f12decd3f82d2f7ba75b55ea48ca5"
+index_originals_sha256 = "28ed9eb136146447a0953c01f0005e5e4033f07613152cf4d26316f66afbe919"
+
+[sha256]
+"base" = "dbd2643768bb47fb06e289d2cd1a887da1deb9dad8fc535aa055cd83936d1145"
+"ours" = "4095ffa9fe6a17f53e40f0d6077fbcdf4341120dacd7c09994ae59d747174702"
+"theirs" = "9568a608b910ffba9ab344a31067f18513b2670f2ede6cd3798ba80282548726"
+"expected" = "fb6ca1a9838e658b6d999d460955ac0d236813d32470f2464e48b855eaac82ad"

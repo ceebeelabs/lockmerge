@@ -1,0 +1,21 @@
+repository = "https://github.com/biomejs/biome.git"
+license = "MIT OR Apache-2.0"
+merge_commit = "38762393834cf5c42a85e0bf411df52a0210347e"
+parents = ["e9b6c17cd6f7e870aea68da3b6c6474aa1a9b4f6", "e0ba71d9dceec6db371c79833855e0ca4ce44a61"]
+base_commit = "27969fd5aa9bfb6ee0e1188131c550a36de95051"
+lockfile_path = "Cargo.lock"
+ours_is = "parent1"
+kind = "re-resolved"
+foreign_ids_count = 3
+foreign_ids = ["hyper-rustls 0.27.9 (registry+https://github.com/rust-lang/crates.io-index)", "tokio-rustls 0.26.4 (registry+https://github.com/rust-lang/crates.io-index)", "wasm-bindgen-futures 0.4.67 (registry+https://github.com/rust-lang/crates.io-index)"]
+extractor_version = "0.0.0"
+extracted_on = "2026-11-30"
+index_tree_sha256 = "bfac76c83df9b89337471d3db2b672dc16b7c618be4ae51910a7a5e7efa6c9bf"
+manifests_tree_sha256 = "fcfbec108b73b1dda75fcf5f23efbdd26c47750eb97b1baab1b1a2acae817c62"
+index_originals_sha256 = "56b0c237a4da064c5bfd9ab27a5e6fc073c05af6eee1e36ad8b6f2b705a6917f"
+
+[sha256]
+"base" = "17c0d10dd826f2f88adb5648a235401ad8504a1f9cb4acb867ea1ec2eec7075e"
+"ours" = "ab1d671a305967132b421b137e04d8b4c1ad26481fb5bf39ed24a39176695987"
+"theirs" = "d199b5a19ac0b8837151bd7b0a54bdd9f14bf33d21823651316cc3fc7fb8752b"
+"expected" = "d59a3ba5f481a1c5ba0fcb5b9710e196a5929fb1ec3a7f9663bb364655c9fa9e"

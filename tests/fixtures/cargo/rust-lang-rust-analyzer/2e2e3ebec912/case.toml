@@ -1,0 +1,21 @@
+repository = "https://github.com/rust-lang/rust-analyzer.git"
+license = "MIT OR Apache-2.0"
+merge_commit = "2e2e3ebec91215078de9b754363fc9a7b0fdef13"
+parents = ["2eb0008829052c2e44505b28d45c295ce2264c89", "1ba3165b81b572c415573aa22f030e401efa06d1"]
+base_commit = "7c810e9994eff5b2b7a78ab0a656948c1e8dbf18"
+lockfile_path = "Cargo.lock"
+ours_is = "parent1"
+kind = "reachable"
+foreign_ids_count = 0
+foreign_ids = []
+extractor_version = "0.0.0"
+extracted_on = "2026-11-30"
+index_tree_sha256 = "ae3414b5047e518af16018d8123a2879ae7ac0fddede5a79c4600c419dafd55e"
+manifests_tree_sha256 = "34cf91dd54b4567b9a2789ee18818be51f344b917f3f9ada8cfa009e573b5e0f"
+index_originals_sha256 = "22c96ce01f4337c55cbf5430883de440e0d21ed1dc8e669e4901c2a97f402d5f"
+
+[sha256]
+"base" = "71624d0d5078674061354392a5aee5de11ee1dc3eb516aaac475afbd75654a4a"
+"ours" = "16eed2f76f3ef06ab1b4055d29349ac4ba4e1b674a75e4a79d4df399e0f0ab95"
+"theirs" = "4b402fa86ec9fb65cdf3635c022c102d1c7227ce8596acc41e118ff6ea3091c2"
+"expected" = "a60cb666e06d78cd6983936eb863b7f16b3a5cb1f819c0b1bd885a8e54cd930c"

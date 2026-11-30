@@ -1,0 +1,25 @@
+[package]
+name              = "oxc_tasks_common"
+version           = "0.0.0"
+publish           = false
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+test    = false
+doctest = false
+
+[dependencies]
+console    = "0.15.8"
+oxc_syntax = { workspace = true, features = ["serde"] }
+
+project-root = { workspace = true }
+serde        = { workspace = true, features = ["derive"] }
+serde_json   = { workspace = true }
+similar      = "2.4.0"
+
+ureq = { workspace = true }
+url  = { workspace = true }

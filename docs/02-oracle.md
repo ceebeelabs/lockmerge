@@ -2,7 +2,7 @@
 
 Research for charter section D. Checked on 2026-11-20. The decisions are
 ADR 0005 (what the benchmark counts as correct), ADR 0006 (the false-merge
-gate in CI) and ADR 0007 (fixture layout and extraction), all Proposed. Links:
+gate in CI) and ADR 0007 (fixture layout and extraction), all Accepted. Links:
 [0005](adr/0005-what-the-benchmark-counts-as-correct.md),
 [0006](adr/0006-false-merge-gate-in-ci.md),
 [0007](adr/0007-fixture-layout-and-extraction.md).
@@ -725,9 +725,9 @@ total can only lower them.
 **Enforcement.** The budget bounds repository growth, and git stores identical
 file contents once, so `lockmerge-bench check` counts each distinct file content
 once per corpus (per ecosystem directory), by SHA-256 of the bytes. It fails if
-a corpus's deduplicated size is over its budget (cargo 50 MB, cargo-agent
+a corpus's deduplicated size is over its budget (cargo 100 MB, cargo-agent
 15 MB, uv 35 MB; pnpm has none until it is planned) or if the sum of the
-deduplicated sizes is over 100 MB. Contents shared between two corpora count
+deduplicated sizes is over 150 MB. Contents shared between two corpora count
 once in each. The report prints both the deduplicated size checked against the
 budget and the raw on-disk size, and the failure message names the
 deduplicated size. (The trimmed registry index files of the agent-style corpus
@@ -741,8 +741,11 @@ The bookkeeping counts against the budget too. In a first extraction of the
 real Cargo corpus (issue #109: 113 cases, 153 MB deduplicated) the per-file
 `case.toml` entries took 38.9 MB and an `INDEX.toml` listing every merge
 22.5 MB. The tree digests, the single digest of the index originals and the
-skip counts (sections 6.1 and 6.2) replace both; the corpus has not been
-re-extracted and measured in this form.
+skip counts (sections 6.1 and 6.2) replace both. Re-extracted in this form
+(#39), the same 113 cases take 92.2 MB deduplicated: about 45 MB of lockfiles,
+41 MB of registry index files and 5 MB of manifests. That is over the planned
+50 MB, so the owner raised the real Cargo budget to 100 MB and the total to
+150 MB (the table above keeps the first plan for reference).
 
 ## 7. How CI runs it offline
 

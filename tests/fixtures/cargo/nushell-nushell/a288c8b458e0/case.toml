@@ -1,0 +1,23 @@
+repository = "https://github.com/nushell/nushell.git"
+license = "MIT"
+merge_commit = "a288c8b458e0a7fbabdefb632e53c3c70396dc3c"
+parents = ["6bb05ac44011d97d2cead5b17886461b752f4540", "2f704421654055908663483368e0334bb9e7a77c"]
+base_commit = "643cce8a6f27c4902e4ffdc9dd3f57d5309e05fc"
+lockfile_path = "Cargo.lock"
+origin = "pr-branch"
+pull_request = 4814
+ours_is = "parent1"
+kind = "re-resolved"
+foreign_ids_count = 49
+foreign_ids = ["anyhow 1.0.56 (registry+https://github.com/rust-lang/crates.io-index)", "arrow2 0.9.2 (registry+https://github.com/rust-lang/crates.io-index)", "block-buffer 0.10.2 (registry+https://github.com/rust-lang/crates.io-index)", "byte-unit 4.0.14 (registry+https://github.com/rust-lang/crates.io-index)", "bytemuck 1.8.0 (registry+https://github.com/rust-lang/crates.io-index)", "cc 1.0.73 (registry+https://github.com/rust-lang/crates.io-index)", "crypto-common 0.1.3 (registry+https://github.com/rust-lang/crates.io-index)", "digest 0.10.3 (registry+https://github.com/rust-lang/crates.io-index)", "fd-lock 3.0.4 (registry+https://github.com/rust-lang/crates.io-index)", "getrandom 0.2.5 (registry+https://github.com/rust-lang/crates.io-index)"]
+extractor_version = "0.0.0"
+extracted_on = "2026-11-30"
+index_tree_sha256 = "6048e79e1b8e9b9f78c58963a7c0dabeb4dbf1b077adc84a47952b244dc92c0e"
+manifests_tree_sha256 = "b2e4c1954c575bf53418056520906a3fe0cfcee0458e43dea5190d2c7c3bb391"
+index_originals_sha256 = "a5dfcd2ef4531416c7d22b91a6caf46290dab32826a737d38b1a79364ba02fbe"
+
+[sha256]
+"base" = "3b14b0a36491ae6e563cddbcefba8957539e168ccceb6b1b50a9dd135c06605c"
+"ours" = "e44882b7e2ccf46886f5f0de0a7d274b22e1d7b741fae6c9a5624db92e05e1eb"
+"theirs" = "455940dd264a73c524ee1be1fcbe1ba1d1261696fb1fde45fcc52ee9a636eb27"
+"expected" = "d3117586f6bfeda01044ed88781356b7d3eb9c509fbaa5f9697433ff04fb9c8b"

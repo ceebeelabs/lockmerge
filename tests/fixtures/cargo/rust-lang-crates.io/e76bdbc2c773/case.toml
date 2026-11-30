@@ -1,0 +1,21 @@
+repository = "https://github.com/rust-lang/crates.io.git"
+license = "MIT OR Apache-2.0"
+merge_commit = "e76bdbc2c773fd0d340c26882fe60519af6ba7c5"
+parents = ["13c0765aa6439d542057b02b303f8ce81379c146", "486e434c464f1f0ce65c5bf272639e96ddc383e8"]
+base_commit = "7d9b7b2b7fea09da17f9ffb0a43ec3b05e2e04a6"
+lockfile_path = "Cargo.lock"
+ours_is = "parent1"
+kind = "reachable"
+foreign_ids_count = 0
+foreign_ids = []
+extractor_version = "0.0.0"
+extracted_on = "2026-11-30"
+index_tree_sha256 = "469404aa4fb26393bcd0f1cefe16b710dd12ed115fe894d0a9167b17233e22b3"
+manifests_tree_sha256 = "5d2bcf2014abae0ced762e9a369a8a826e340e0cd70f0b4c3a22320c2e084616"
+index_originals_sha256 = "0b553f61f822aaeced88fd8044e30ff2d5e81e7a470e65259705bf2620c2f0a8"
+
+[sha256]
+"base" = "1da3ea634923ef9534690d6c0902e691cf67fa4a3661b66c5d854261e4f0a2ea"
+"ours" = "aeeb02303834ce612828b1d66a96553e6cf161a681c0566431643237cd3b44f6"
+"theirs" = "61279fbcf3fba5c29ba08a99aef9f3c7fd11a84dbc3df7a31cce2638b3fb65d0"
+"expected" = "75f89e42a15f8ab5c7946ea5876aa7833f258f0354f5f198e972b72472c8d6e8"

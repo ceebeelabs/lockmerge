@@ -1,0 +1,23 @@
+repository = "https://github.com/oxc-project/oxc.git"
+license = "MIT"
+merge_commit = "d76cf0bde9d273bebd7ceb607dc0bebca46a9eef"
+parents = ["182b483ce2be059e0c149a8b3d14701238540e5c", "951297ee5900bd437ce410d885a3d2b7e13cd79b"]
+base_commit = "32e5a3aae7339355fe905fb84754c8ac4852c6a6"
+lockfile_path = "Cargo.lock"
+origin = "pr-branch"
+pull_request = 2580
+ours_is = "parent1"
+kind = "reachable"
+foreign_ids_count = 0
+foreign_ids = []
+extractor_version = "0.0.0"
+extracted_on = "2026-11-30"
+index_tree_sha256 = "baaab62cb2696f1ef5a7048eab11582d9fb1ab412c21b85afd9b4c837eea6bb0"
+manifests_tree_sha256 = "85f2ecbdd4b659b22628ac32b30853278262fcc01262dddbfeb6a5bbc9942a74"
+index_originals_sha256 = "2ee601a520c94df9d8c91614b5443aacdb7df3c588266ac403a175ae052a23c0"
+
+[sha256]
+"base" = "3c97114aca6969652e253b0708c6407342e7ef6a0bd94da6fe90ad9cbc7aa41a"
+"ours" = "a1f4607f895dca737fe5ff7e6d009f3cc52294ec2d82b2f5dba74e946cc9a2c7"
+"theirs" = "e35c5f37d6873b555af6e2581f14520494dfbfc755dcdc2f10d696509809f001"
+"expected" = "7aa7bbf1284fcc3829d70b5efc119f8245f76eee99529e21bab6a9f9ab709851"

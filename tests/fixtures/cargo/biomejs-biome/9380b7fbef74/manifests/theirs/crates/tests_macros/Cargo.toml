@@ -1,0 +1,22 @@
+[package]
+authors.workspace    = true
+categories.workspace = true
+edition.workspace    = true
+homepage.workspace   = true
+keywords.workspace   = true
+license.workspace    = true
+name                 = "tests_macros"
+publish              = false
+repository.workspace = true
+version              = "0.0.0"
+
+[lib]
+proc-macro = true
+
+[dependencies]
+case             = "1.0.0"
+globwalk         = "0.8.1"
+proc-macro-error = "1.0.4"
+proc-macro2      = "1.0.63"
+quote            = "1.0.14"
+syn              = "2.0.37"

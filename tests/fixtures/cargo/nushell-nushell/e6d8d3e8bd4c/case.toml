@@ -1,0 +1,23 @@
+repository = "https://github.com/nushell/nushell.git"
+license = "MIT"
+merge_commit = "e6d8d3e8bd4cb9e8a2c7c57fd8b8db2cdffd08d1"
+parents = ["6049c890aa11aa0fab85ee567a611e655c94d4b9", "fc23c6721a76ec7409b2e68f66c475b43e214853"]
+base_commit = "66398fbf77d03a6c7fd231da157f410d0446132e"
+lockfile_path = "Cargo.lock"
+origin = "pr-branch"
+pull_request = 8114
+ours_is = "parent1"
+kind = "reachable"
+foreign_ids_count = 0
+foreign_ids = []
+extractor_version = "0.0.0"
+extracted_on = "2026-11-30"
+index_tree_sha256 = "b53a9fe72a552efe3f0805eb2b4f9fee9b7773ef0795a57e28f3e8992c00f54d"
+manifests_tree_sha256 = "b39fb16ca985a8c04abb6487b847f08298ac2bdfe96638a82b5a5a4a94902654"
+index_originals_sha256 = "40eda13ae66c94386735df9593c43937da4869ea638060011133e044e6542b4d"
+
+[sha256]
+"base" = "8785d8697800854479aa49d81ea7c36f7c536ee8c0bf014ca2f806ac8af545f4"
+"ours" = "a342a71c7a985b28b02bbfe4fb4e2cf66138577c192a413df7dc58c3fd42fc07"
+"theirs" = "250f2ea5457434a1bc65964f9bd372d13c933c7ca2761cc4dccfd811e74f0dfd"
+"expected" = "a2196c5ac4ae631dbfd6653c8f20d3b41b596945cc3078672cdf13913994c194"

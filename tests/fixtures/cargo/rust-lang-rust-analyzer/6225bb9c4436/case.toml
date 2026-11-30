@@ -1,0 +1,21 @@
+repository = "https://github.com/rust-lang/rust-analyzer.git"
+license = "MIT OR Apache-2.0"
+merge_commit = "6225bb9c4436a9bb48412c1ab34165f902dab855"
+parents = ["11558f972fde332bf91b7dcce486b9c085de2035", "520054681ab50fa3c6c5cf9fb638ef8c0db3fd24"]
+base_commit = "be4899335135db60f0b12cb0d802c7fc5872aab9"
+lockfile_path = "Cargo.lock"
+ours_is = "parent1"
+kind = "re-resolved"
+foreign_ids_count = 7
+foreign_ids = ["ra-ap-rustc_abi 0.110.0 (registry+https://github.com/rust-lang/crates.io-index)", "ra-ap-rustc_hashes 0.110.0 (registry+https://github.com/rust-lang/crates.io-index)", "ra-ap-rustc_index 0.110.0 (registry+https://github.com/rust-lang/crates.io-index)", "ra-ap-rustc_index_macros 0.110.0 (registry+https://github.com/rust-lang/crates.io-index)", "ra-ap-rustc_lexer 0.110.0 (registry+https://github.com/rust-lang/crates.io-index)", "ra-ap-rustc_parse_format 0.110.0 (registry+https://github.com/rust-lang/crates.io-index)", "ra-ap-rustc_pattern_analysis 0.110.0 (registry+https://github.com/rust-lang/crates.io-index)"]
+extractor_version = "0.0.0"
+extracted_on = "2026-11-30"
+index_tree_sha256 = "6f4ef42b88a5dedb093532d1dd5d1b176a46d8d9d606f6ad11a0bdd2bb1c2ff1"
+manifests_tree_sha256 = "546de220c0a93fc70eef0485a906381227e1eb01e075d7d7952f73b44c8c057c"
+index_originals_sha256 = "444ab15c074e2dc759779ef9d451062437ec2eebdf7d339d6949a5b96f1c4293"
+
+[sha256]
+"base" = "1c22967af0ba0711e7a3302982b45702292f8ff9b67e9d72f74daa0f62b715f9"
+"ours" = "cf7ba294686b1798199a3e1cf38cb24b27ce8b958f9f30d6e1cc2619992dfe50"
+"theirs" = "c6f1f78010a50ef8ae7a113a06a886ecebe79595f6870cc7c309376c21f8eee8"
+"expected" = "b4cc76beacd247700bfd24896d8577904a4a73b5fa56e1b242166800a616c387"
