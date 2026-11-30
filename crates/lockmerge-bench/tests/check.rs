@@ -501,3 +501,160 @@ fn a_manifest_conflict_does_not_hide_a_merged_lockfile() {
     );
     assert_eq!(out.ecosystems[0].metrics.s_r, 1);
 }
+
+// ---- tree digests of index/ and manifests/ ----------------------------------
+
+/// The digest of docs/02-oracle.md section 6.2, written out here so the test
+/// does not trust the code under test.
+fn tree(files: &[(&str, &[u8])]) -> String {
+    let mut lines: Vec<String> = files
+        .iter()
+        .map(|(rel, bytes)| format!("{rel} {}\n", sha256_hex(bytes)))
+        .collect();
+    lines.sort();
+    sha256_hex(lines.concat().as_bytes())
+}
+
+const TREES: [(&str, [&str; 2]); 2] = [
+    ("manifests", ["base/Cargo.toml", "base/crates/a/Cargo.toml"]),
+    ("index", ["idx-1/.cache/2/pa", "idx-1/.cache/2/pb"]),
+];
+
+/// A case in the tree-digest form: `[sha256]` holds the four lockfiles only.
+fn digest_case(fx: &Fixtures) -> PathBuf {
+    let c = conflict_case();
+    let dir = fx.root.path().join("cargo/owner-repo/aaaaaaaaaaaa");
+    fs::create_dir_all(&dir).unwrap();
+    let mut toml = String::from(
+        "repository = \"https://example.invalid/r\"\nlicense = \"MIT\"\nlockfile_path = \"Cargo.lock\"\nours_is = \"parent1\"\nkind = \"reachable\"\n",
+    );
+    for (name, rels) in TREES {
+        let contents: Vec<(&str, &[u8])> = rels
+            .iter()
+            .map(|rel| (*rel, b"[package]\nname = \"app\"\n" as &[u8]))
+            .collect();
+        for (rel, bytes) in &contents {
+            let p = dir.join(name).join(rel);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, bytes).unwrap();
+        }
+        toml.push_str(&format!("{name}_tree_sha256 = \"{}\"\n", tree(&contents)));
+    }
+    toml.push_str("[sha256]\n");
+    for (rel, bytes) in ["base", "ours", "theirs", "expected"].iter().zip(&c) {
+        fs::write(dir.join(rel), bytes).unwrap();
+        toml.push_str(&format!("\"{rel}\" = \"{}\"\n", sha256_hex(bytes)));
+    }
+    fs::write(dir.join("case.toml"), toml).unwrap();
+    dir
+}
+
+/// The gate's failures for a fresh digest case after `change`.
+fn gate_after(change: impl Fn(&Path)) -> Vec<String> {
+    let fx = Fixtures::new(BASELINE);
+    change(&digest_case(&fx));
+    let (_d, bin) = driver("exit 1");
+    run(&fx, &bin, &[]).failures
+}
+
+#[test]
+fn a_case_with_matching_tree_digests_passes_the_gate() {
+    let failures = gate_after(|_| {});
+    assert!(failures.is_empty(), "{failures:?}");
+}
+
+#[test]
+fn a_tree_digest_mismatch_a_missing_file_and_an_extra_file_each_fail_the_gate() {
+    for (name, [first, second]) in TREES {
+        let want = format!("`{name}/` does not match `{name}_tree_sha256`");
+        let changed = gate_after(|d| fs::write(d.join(name).join(first), "x").unwrap());
+        let missing = gate_after(|d| fs::remove_file(d.join(name).join(second)).unwrap());
+        let extra = gate_after(|d| {
+            let from = d.join(name).join(first);
+            fs::copy(&from, from.with_file_name("extra")).unwrap();
+        });
+        let renamed = gate_after(|d| {
+            let from = d.join(name).join(second);
+            fs::rename(&from, from.with_file_name("renamed")).unwrap();
+        });
+        let all_gone = gate_after(|d| fs::remove_dir_all(d.join(name)).unwrap());
+        for failures in [changed, missing, extra, renamed, all_gone] {
+            assert_eq!(failures.len(), 1, "{failures:?}");
+            assert!(failures[0].contains(&want), "{failures:?}");
+        }
+    }
+}
+
+#[test]
+fn files_without_a_tree_digest_or_a_recorded_hash_fail_the_gate() {
+    for (name, _) in TREES {
+        let failures = gate_after(|d| {
+            let p = d.join("case.toml");
+            let toml = fs::read_to_string(&p).unwrap();
+            let kept: String = toml
+                .lines()
+                .filter(|l| !l.starts_with(&format!("{name}_tree_sha256")))
+                .map(|l| format!("{l}\n"))
+                .collect();
+            fs::write(p, kept).unwrap();
+        });
+        assert_eq!(failures.len(), 2, "{failures:?}");
+        assert!(
+            failures.iter().all(|f| f.contains("no recorded SHA-256")),
+            "{failures:?}"
+        );
+    }
+}
+
+#[test]
+fn a_tree_digest_next_to_per_file_hashes_of_the_same_tree_fails_the_gate() {
+    for (name, [first, _]) in TREES {
+        let failures = gate_after(|d| {
+            let rel = format!("{name}/{first}");
+            let sha = sha256_hex(&fs::read(d.join(&rel)).unwrap());
+            let p = d.join("case.toml");
+            let mut toml = fs::read_to_string(&p).unwrap();
+            toml.push_str(&format!("\"{rel}\" = \"{sha}\"\n"));
+            fs::write(p, toml).unwrap();
+        });
+        assert_eq!(failures.len(), 1, "{failures:?}");
+        assert!(failures[0].contains("both"), "{failures:?}");
+    }
+}
+
+#[test]
+fn a_tree_digest_that_is_not_a_string_fails_the_gate() {
+    for (name, _) in TREES {
+        let failures = gate_after(|d| {
+            let p = d.join("case.toml");
+            let toml = fs::read_to_string(&p).unwrap();
+            let key = format!("{name}_tree_sha256 = ");
+            let out: String = toml
+                .lines()
+                .map(|l| {
+                    if l.starts_with(&key) {
+                        format!("{key}1\n")
+                    } else {
+                        format!("{l}\n")
+                    }
+                })
+                .collect();
+            fs::write(p, out).unwrap();
+        });
+        assert!(
+            failures.iter().any(|f| f.contains("does not match")),
+            "{failures:?}"
+        );
+    }
+}
+
+#[test]
+fn a_tree_digest_does_not_replace_the_hash_of_a_lockfile() {
+    let failures = gate_after(|d| fs::write(d.join("ours"), lock(&[("pz", "z")])).unwrap());
+    assert!(
+        failures
+            .iter()
+            .any(|f| f.contains("`ours` does not match its recorded SHA-256")),
+        "{failures:?}"
+    );
+}

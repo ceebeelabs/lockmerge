@@ -4,7 +4,7 @@
 //! Run by hand, by the owner side, with network access. Never a package
 //! manager: every byte is `git cat-file blob`.
 
-use crate::case::license_allowed;
+use crate::case::{TREES, license_allowed, lines_digest};
 use crate::classify::Kind;
 use crate::oracle::{CargoOracle, Oracle, path_package_names, registry_packages};
 use crate::scan::{
@@ -219,14 +219,12 @@ fn cache_path(name: &str) -> Option<String> {
     })
 }
 
-/// How a saved index file was reduced from the original cache file: the
-/// SHA-256 of the original bytes and the versions whose records were kept.
+/// Where a saved index file was reduced from.
 struct Reduction {
-    /// `<index directory>/.cache/<path>`, the key of the file in `[sha256]`
-    /// (without the leading `index/`).
-    rel: String,
+    /// `index/<index directory>/.cache/<path>`, the saved file.
+    file: String,
+    /// The SHA-256 of the whole cache file it was cut from.
     original_sha256: String,
-    versions: Vec<String>,
 }
 
 /// Reduces one cache file to its header and the records of `wanted` versions
@@ -309,14 +307,13 @@ fn index_files(
             let file = root.join(d).join(".cache").join(&path);
             if file.is_file() {
                 let bytes = fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-                if let Some((trimmed, kept)) = trim_cache_file(&bytes, &wanted) {
-                    let rel = format!("{d}/.cache/{path}");
+                if let Some((trimmed, _)) = trim_cache_file(&bytes, &wanted) {
+                    let rel = format!("index/{d}/.cache/{path}");
                     reductions.push(Reduction {
-                        rel: rel.clone(),
+                        file: rel.clone(),
                         original_sha256: sha256_hex(&bytes),
-                        versions: kept,
                     });
-                    files.push((format!("index/{rel}"), trimmed));
+                    files.push((rel, trimmed));
                 }
             }
         }
@@ -373,20 +370,36 @@ fn case_toml(
     s.push_str(&format!("foreign_ids = [{}]\n", first.join(", ")));
     s.push_str(&format!("extractor_version = {}\n", q(EXTRACTOR_VERSION)));
     s.push_str(&format!("extracted_on = {}\n", q(date)));
-    s.push_str("\n[sha256]\n");
-    for (rel, sha) in shas {
-        s.push_str(&format!("{} = {}\n", q(rel), q(sha)));
+    // One digest per tree instead of one entry per file (section 6.2).
+    let mut listed: Vec<&(String, String)> = shas.iter().collect();
+    for tree in TREES {
+        let dir = format!("{tree}/");
+        let (under, rest): (Vec<_>, Vec<_>) = listed
+            .into_iter()
+            .partition(|(rel, _)| rel.starts_with(&dir));
+        listed = rest;
+        if !under.is_empty() {
+            let digest = lines_digest(
+                under
+                    .iter()
+                    .map(|(rel, sha)| (&rel[dir.len()..], sha.as_str())),
+            );
+            s.push_str(&format!("{tree}_tree_sha256 = {}\n", q(&digest)));
+        }
     }
-    // Each saved index file is a reduction of the owner's cache file: the
-    // SHA-256 of the original and the versions kept (section 6.2).
-    for r in reductions {
-        let versions: Vec<String> = r.versions.iter().map(|v| q(v)).collect();
-        s.push_str(&format!(
-            "\n[[index_reduction]]\nfile = {}\noriginal_sha256 = {}\nversions = [{}]\n",
-            q(&format!("index/{}", r.rel)),
-            q(&r.original_sha256),
-            versions.join(", ")
-        ));
+    // Each saved index file is a reduction of the owner's cache file: one
+    // digest over the SHA-256 of every original.
+    if !reductions.is_empty() {
+        let digest = lines_digest(
+            reductions
+                .iter()
+                .map(|r| (r.file.as_str(), r.original_sha256.as_str())),
+        );
+        s.push_str(&format!("index_originals_sha256 = {}\n", q(&digest)));
+    }
+    s.push_str("\n[sha256]\n");
+    for (rel, sha) in listed {
+        s.push_str(&format!("{} = {}\n", q(rel), q(sha)));
     }
     s
 }
@@ -436,61 +449,150 @@ fn write_case(
     Ok(missing)
 }
 
-/// Merges this run's entries into `<eco>/INDEX.toml`, keeping the entries of
-/// other repositories.
-fn write_index(path: &Path, src: &Source, considered: &[Considered]) -> Result<(), String> {
-    // repository, merge, lockfile path, result, plain git (empty if unknown)
-    let mut entries: Vec<(String, String, String, String, String)> = Vec::new();
-    if let Ok(existing) = fs::read_to_string(path) {
-        let doc: DocumentMut = existing
-            .parse()
-            .map_err(|e| format!("{}: {e}", path.display()))?;
-        if let Some(list) = doc.get("merge").and_then(|i| i.as_array_of_tables()) {
-            for t in list.iter() {
-                let s = |k: &str| t.get(k).and_then(|i| i.as_str()).unwrap_or("").to_string();
-                if s("repository") != src.url {
-                    entries.push((
-                        s("repository"),
-                        s("merge_commit"),
-                        s("lockfile_path"),
-                        s("result"),
-                        s("plain_git"),
-                    ));
-                }
+/// One `[[merge]]` table of `INDEX.toml`.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct IndexEntry {
+    repository: String,
+    merge: String,
+    lock: String,
+    result: String,
+    /// Empty if unknown.
+    plain: String,
+}
+
+/// Skips per repository and reason: the `[skipped.<repository>]` tables.
+type SkipCounts = BTreeMap<String, BTreeMap<String, i64>>;
+
+/// The reasons of the choice among the candidates (`choose`).
+const CHOICE_SKIPS: [&str; 4] = [
+    "duplicate-change-set",
+    "re-resolved-quota",
+    "git-clean-quota",
+    "over-max-cases",
+];
+
+/// What an existing `INDEX.toml` says about the repositories other than
+/// `current`. Entries of the older form that are not candidates become counts.
+fn read_index(text: &str, current: &str) -> Result<(Vec<IndexEntry>, SkipCounts), String> {
+    let doc: DocumentMut = text.parse().map_err(|e| format!("{e}"))?;
+    let mut counts = SkipCounts::new();
+    if let Some(item) = doc.get("skipped") {
+        let repos = item.as_table().ok_or("`skipped` is not a table")?;
+        for (repo, item) in repos.iter().filter(|(repo, _)| *repo != current) {
+            let reasons = item
+                .as_table()
+                .ok_or_else(|| format!("`skipped.\"{repo}\"` is not a table"))?;
+            for (reason, n) in reasons.iter() {
+                let n = n
+                    .as_integer()
+                    .filter(|n| *n >= 0)
+                    .ok_or_else(|| format!("`skipped.\"{repo}\".{reason}` is not a count"))?;
+                counts
+                    .entry(repo.to_string())
+                    .or_default()
+                    .insert(reason.to_string(), n);
             }
         }
     }
+    let mut entries = Vec::new();
+    let mut migrated = SkipCounts::new();
+    if let Some(list) = doc.get("merge").and_then(|i| i.as_array_of_tables()) {
+        for t in list.iter() {
+            let s = |k: &str| t.get(k).and_then(|i| i.as_str()).unwrap_or("").to_string();
+            let e = IndexEntry {
+                repository: s("repository"),
+                merge: s("merge_commit"),
+                lock: s("lockfile_path"),
+                result: s("result"),
+                plain: s("plain_git"),
+            };
+            if e.repository == current {
+                continue;
+            }
+            // The older form has candidates without `plain_git`, so the
+            // result is read too: a case or a choice-rule skip stays listed.
+            match e.result.strip_prefix("skipped:") {
+                Some(why) if e.plain.is_empty() && !CHOICE_SKIPS.contains(&why) => {
+                    *migrated
+                        .entry(e.repository.clone())
+                        .or_default()
+                        .entry(why.to_string())
+                        .or_default() += 1;
+                }
+                _ => entries.push(e),
+            }
+        }
+    }
+    for (repo, reasons) in migrated {
+        // Adding the two could count a merge twice.
+        if counts.insert(repo.clone(), reasons).is_some() {
+            return Err(format!(
+                "{repo} has both a `skipped` table and `[[merge]]` entries for skips that are not candidates"
+            ));
+        }
+    }
+    Ok((entries, counts))
+}
+
+/// A TOML key, quoted unless it can be bare.
+fn key(s: &str) -> String {
+    let bare = !s.is_empty()
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    if bare { s.to_string() } else { q(s) }
+}
+
+/// Merges this run's results into `<eco>/INDEX.toml`, keeping those of other
+/// repositories. A candidate (a merge with a plain-git outcome) gets a
+/// `[[merge]]` entry; every other skip is only counted.
+fn write_index(path: &Path, src: &Source, considered: &[Considered]) -> Result<(), String> {
+    let (mut entries, mut counts) = match fs::read_to_string(path) {
+        Ok(text) => read_index(&text, &src.url).map_err(|e| format!("{}: {e}", path.display()))?,
+        Err(_) => Default::default(),
+    };
     for c in considered {
         let result = match &c.outcome {
             Outcome::Skipped(why) => why.clone(),
             Outcome::Case(b) => format!("case:{}", b.kind.name()),
         };
-        let plain = c
-            .plain_git
-            .map(|g| g.name().to_string())
-            .unwrap_or_default();
-        entries.push((
-            src.url.clone(),
-            c.merge.clone(),
-            c.path.clone(),
-            result,
-            plain,
-        ));
+        match c.plain_git {
+            Some(plain) => entries.push(IndexEntry {
+                repository: src.url.clone(),
+                merge: c.merge.clone(),
+                lock: c.path.clone(),
+                result,
+                plain: plain.name().to_string(),
+            }),
+            None => {
+                let why = result.strip_prefix("skipped:").unwrap_or(&result);
+                *counts
+                    .entry(src.url.clone())
+                    .or_default()
+                    .entry(why.to_string())
+                    .or_default() += 1;
+            }
+        }
     }
     entries.sort();
     let mut s = String::from(
-        "# Every merge considered by `lockmerge-bench extract`, with the result: a case\n# or the reason it was skipped (docs/02-oracle.md section 3.1), and what plain\n# git does with the lockfile where that was checked.\n",
+        "# The merges considered by `lockmerge-bench extract` (docs/02-oracle.md\n# section 6.1). Each candidate is listed with its result, a case or the reason\n# it was skipped, and what plain git does with the lockfile. The other skips\n# are counted per repository and reason.\n",
     );
-    for (repo, merge, lock, result, plain) in entries {
+    for (repo, reasons) in counts {
+        s.push_str(&format!("\n[skipped.{}]\n", key(&repo)));
+        for (reason, n) in reasons {
+            s.push_str(&format!("{} = {n}\n", key(&reason)));
+        }
+    }
+    for e in entries {
         s.push_str(&format!(
             "\n[[merge]]\nrepository = {}\nmerge_commit = {}\nlockfile_path = {}\nresult = {}\n",
-            q(&repo),
-            q(&merge),
-            q(&lock),
-            q(&result)
+            q(&e.repository),
+            q(&e.merge),
+            q(&e.lock),
+            q(&e.result)
         ));
-        if !plain.is_empty() {
-            s.push_str(&format!("plain_git = {}\n", q(&plain)));
+        if !e.plain.is_empty() {
+            s.push_str(&format!("plain_git = {}\n", q(&e.plain)));
         }
     }
     write(path, s.as_bytes())
