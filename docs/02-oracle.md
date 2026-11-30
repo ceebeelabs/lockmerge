@@ -140,8 +140,9 @@ A case is a merge commit `M` with exactly two parents `P1` and `P2`, where:
    section 4). Otherwise `skipped:expected-invalid`. Example: bat
    `571970f8ff28` lists `itertools 0.13.0` twice in the committed resolution.
 
-Octopus merges are skipped. Every skip is listed with its reason in
-`tests/fixtures/<ecosystem>/INDEX.toml`.
+Octopus merges are skipped. Every skip is recorded by its reason in
+`tests/fixtures/<ecosystem>/INDEX.toml`: listed for a candidate, counted
+otherwise (section 6.1).
 
 Mapping: `ours = P1`, `theirs = P2`, `base = B`, `expected = M`.
 
@@ -154,7 +155,7 @@ a pull request `n` with a ref. Then `ours = S`'s parent, `theirs` = the pull
 request head, `base` = their single merge base and `expected = S`, and rules 1
 to 3 above apply unchanged. A squash merge is still a three-way merge of base,
 ours and theirs with the committed resolution as expected. Everything else is
-skipped with a reason in `INDEX.toml`, never guessed:
+skipped with a reason, recorded in `INDEX.toml`, never guessed:
 
 - `skipped:squash-ambiguous-commit`: more than one commit names the pull
   request (listed under the pull request head).
@@ -529,20 +530,29 @@ saved manifests.
    owner's sign-off. The extractor recognizes MIT and Apache-2.0 texts. For
    any other allowed license the owner states it as `license` in `sources.toml`;
    if the stated license contradicts the files, the extraction stops.
-5. `INDEX.toml` is rewritten for the repository being extracted, keeping the
-   entries of other repositories: one `[[merge]]` table per merge and lockfile
-   path considered, with `repository`, `merge_commit`, `lockfile_path` and
-   `result` (`case:reachable`, `case:re-resolved` or `skipped:<reason>`) and,
-   for every merge that was a candidate, `plain_git` (`conflict` or `clean`).
-   Every merge of the history is listed, since the choice is made after the
-   scan. Skip reasons: `octopus`, `no-base`,
-   `multi-base`, `not-modify-modify`, `too-large`, `side-unparseable`,
-   `expected-invalid`, `plain-git-error` (`git merge-file` failed rather than reported
-   conflicts), `duplicate-change-set` (the same set of changed ids as a case
-   already chosen), `re-resolved-quota`, `git-clean-quota` and
-   `over-max-cases`. With `pr_branch_merges` also `pr-not-merged` and
-   `pr-merge-unsettled` (section 3.1); `survey` counts those cases as their own
-   group ("PR-branch merges").
+5. `INDEX.toml` is rewritten for the repository being extracted, keeping what
+   it says about other repositories. A candidate (a merge with a plain-git
+   outcome: a case, or one dropped by a quota, a choice rule or a later proof)
+   gets one `[[merge]]` table per merge and lockfile path, with `repository`,
+   `merge_commit`, `lockfile_path`, `result` (`case:reachable`,
+   `case:re-resolved` or `skipped:<reason>`) and `plain_git` (`conflict` or
+   `clean`). Every other merge and path considered is only counted, in a
+   `[skipped.<repository>]` table with `<reason> = <count>`, where
+   `<repository>` is the quoted `url`. Reasons that only count: `octopus`,
+   `no-base`, `multi-base`, `not-modify-modify`, `too-large`,
+   `side-unparseable`, `expected-invalid`, `plain-git-error` (`git merge-file`
+   failed rather than reported conflicts), and from the pull request scans
+   `squash-ambiguous-commit`, `pr-not-merged` and `pr-merge-unsettled`
+   (section 3.1). Reasons of a listed candidate: `duplicate-change-set` (the
+   same set of changed ids as a case already chosen), `re-resolved-quota`,
+   `git-clean-quota`, `over-max-cases`, and the failed squash proofs of section
+   3.1. `survey` counts every skip by reason, and the PR-branch cases as their
+   own group ("PR-branch merges").
+   When it keeps another repository's entries from the older form, which listed
+   every merge, a `[[merge]]` table stays if it has `plain_git`, is a case or
+   was dropped by a quota or choice rule; the rest become counts. A repository
+   with both such tables and a count table, or a count that is not a
+   non-negative integer, stops the extraction.
 
 ### 6.2 Layout
 
@@ -550,7 +560,7 @@ saved manifests.
 tests/fixtures/
   .gitattributes                  # "* -text -diff linguist-generated"
   cargo/
-    INDEX.toml                    # every considered merge, with skip reasons
+    INDEX.toml                    # candidates listed, other skips counted
     baseline.toml                 # minimums, min reachable rate, max_unverified
     sharkdp-bat/
       LICENSE-APACHE, LICENSE-MIT
@@ -588,10 +598,14 @@ each copied byte for byte in its original order. A record is never added or
 edited, and the layout stays exactly the one the format document pins, so the
 file parses through the same code as a real one. A file that does not have the
 pinned layout, or that has no record of any lockfile version, is not saved.
-Each saved file is listed in `[sha256]` (the hash of the saved bytes) and
-counts in the size budget, and `case.toml` has one `[[index_reduction]]` table
-per file with `file`, `original_sha256` (the hash of the whole cache file it
-was cut from) and `versions` (the versions kept). A crate with no saved file,
+Each saved file is covered by `index_tree_sha256` (below) and counts in the
+size budget. `case.toml` also has `index_originals_sha256`, one digest over the
+whole cache files the saved ones were cut from: the SHA-256 of the sorted lines
+`<file> <original_sha256>\n`, where `<file>` is the saved path in the case
+(`index/<dir>/.cache/<path>`) and `<original_sha256>` the SHA-256 of the
+original. It is provenance only: `check` cannot recompute it, since the
+originals are not saved. The versions kept are the records in each saved file.
+A crate with no saved file,
 or a name the format document does not pin, is counted in the summary: R15
 refuses such a case, as it refuses a version whose record was not in the
 original. Cargo must have fetched the packages first (a `cargo fetch` in the
@@ -609,10 +623,21 @@ identical blobs across sides. `manifests/` under `expected` is not needed.
 `case.toml` records: `repository`, `license` (SPDX), `merge_commit`, `parents`,
 `base_commit` (full SHAs), `lockfile_path`, `ours_is = "parent1"`, `kind =
 "reachable" | "re-resolved"` with the foreign-id evidence (`foreign_ids_count`
-and the first ten `foreign_ids`), a `[sha256]` table with the SHA-256 of every
-file (a file that is not listed fails the gate), `extractor_version`,
+and the first ten `foreign_ids`), a `[sha256]` table with the SHA-256 of
+`base`, `ours`, `theirs` and `expected`, the tree digests
+`manifests_tree_sha256` and, for a case with an index, `index_tree_sha256`,
+`index_originals_sha256` (above), `extractor_version`,
 `extracted_on`, and an optional `[waiver]` with `reason` and `result_sha256`
-(reachable only). Hand-reduced fixtures that workers write for unit tests live
+(reachable only).
+
+A tree digest is the SHA-256 of the sorted lines `<relative path> <sha256 of
+bytes>\n`, one for every file under `manifests/` or `index/`, with the path
+relative to that directory and `/` separators. `check` recomputes it, so a
+changed, missing or extra file fails the gate, as does any other file without a
+`[sha256]` entry. Cases written before the tree digests list every file in
+`[sha256]`; `check` reads a directory that way when its digest key is absent.
+Having both a digest and `[sha256]` entries for one directory fails the gate.
+Hand-reduced fixtures that workers write for unit tests live
 in `tests/fixtures/unit/` with a README naming the commit each reduces.
 
 ### 6.3 Agent-style corpus (owner, 2026-11-20)
@@ -711,6 +736,13 @@ no budget accounting of its own; it caps cases and `max_file_bytes`. The figures
 test checks that they add up. To keep a corpus small: cap cases per repository
 and `max_file_bytes` in `sources.toml`; prefer conflict cases and varied kinds;
 never store derived files.
+
+The bookkeeping counts against the budget too. In a first extraction of the
+real Cargo corpus (issue #109: 113 cases, 153 MB deduplicated) the per-file
+`case.toml` entries took 38.9 MB and an `INDEX.toml` listing every merge
+22.5 MB. The tree digests, the single digest of the index originals and the
+skip counts (sections 6.1 and 6.2) replace both; the corpus has not been
+re-extracted and measured in this form.
 
 ## 7. How CI runs it offline
 

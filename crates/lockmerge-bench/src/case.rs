@@ -4,6 +4,7 @@
 //! tests/fixtures/<ecosystem>/<owner>-<repo>/<merge-sha12>/
 //!   base ours theirs expected        exact bytes, neutral names
 //!   manifests/{base,ours,theirs}/<repo-relative path>
+//!   index/<index directory>/.cache/<path>
 //!   case.toml
 //! ```
 //!
@@ -41,6 +42,20 @@ pub fn license_allowed(expr: &str) -> bool {
         && expr
             .split(" OR ")
             .all(|term| ALLOWED_LICENSES.contains(&term.trim()))
+}
+
+/// The directories of a case that `case.toml` may cover with one tree digest,
+/// `<name>_tree_sha256`, in place of one `[sha256]` entry per file.
+pub const TREES: [&str; 2] = ["index", "manifests"];
+
+/// The SHA-256 of the sorted lines `<name> <sha256>\n`, one per pair.
+pub fn lines_digest<'a>(pairs: impl IntoIterator<Item = (&'a str, &'a str)>) -> String {
+    let mut lines: Vec<String> = pairs
+        .into_iter()
+        .map(|(name, sha)| format!("{name} {sha}\n"))
+        .collect();
+    lines.sort();
+    sha256_hex(lines.concat().as_bytes())
 }
 
 /// The three sides that carry manifests.
@@ -202,12 +217,34 @@ pub fn load_case(ecosystem: &str, id: &str, dir: &Path) -> Result<Case, String> 
         })
         .unwrap_or_default();
 
+    // A tree that has a digest key is verified by that digest alone; one
+    // without it, by a `[sha256]` entry per file.
+    let digested: Vec<(String, String)> = TREES
+        .iter()
+        .map(|tree| (format!("{tree}/"), format!("{tree}_tree_sha256")))
+        .filter(|(_, key)| doc.contains_key(key))
+        .collect();
+    let in_digested = |rel: &str| digested.iter().any(|(dir, _)| rel.starts_with(dir));
+    for rel in recorded.keys().filter(|rel| in_digested(rel)) {
+        problems.push(format!(
+            "{id}: `{rel}` has both a `[sha256]` entry and a tree digest"
+        ));
+    }
+
     let mut contents: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     for (rel, path) in &files {
         if rel == "case.toml" {
             continue;
         }
         let bytes = fs::read(path).map_err(|e| fail(format!("{rel}: {e}")))?;
+        if in_digested(rel) {
+            // A line break would let one path read as two lines of the digest.
+            if rel.contains('\n') {
+                problems.push(format!("{id}: file name {rel:?} has a line break"));
+            }
+            contents.insert(rel.clone(), bytes);
+            continue;
+        }
         match recorded.get(rel) {
             None => problems.push(format!("{id}: file `{rel}` has no recorded SHA-256")),
             Some(want) if *want != sha256_hex(&bytes) => {
@@ -217,9 +254,23 @@ pub fn load_case(ecosystem: &str, id: &str, dir: &Path) -> Result<Case, String> 
         }
         contents.insert(rel.clone(), bytes);
     }
-    for rel in recorded.keys() {
+    for rel in recorded.keys().filter(|rel| !in_digested(rel)) {
         if !contents.contains_key(rel) {
             problems.push(format!("{id}: `{rel}` is recorded but missing"));
+        }
+    }
+    for (dir, key) in &digested {
+        let files: Vec<(&str, String)> = contents
+            .iter()
+            .filter_map(|(rel, bytes)| Some((rel.strip_prefix(dir)?, sha256_hex(bytes))))
+            .collect();
+        let got = lines_digest(files.iter().map(|(rel, sha)| (*rel, sha.as_str())));
+        // A tree with no files has no digest to write, so a recorded one
+        // means its files are missing.
+        if files.is_empty() || text(&doc, key).as_deref() != Some(got.as_str()) {
+            problems.push(format!(
+                "{id}: `{dir}` does not match `{key}`: a file is changed, missing or extra"
+            ));
         }
     }
     if !license_allowed(&meta.license) {
@@ -446,6 +497,13 @@ mod tests {
         fs::write(t.path().join("manifests/base/extra"), b"x").unwrap();
         let c = load_case("cargo", "cargo/r/x", t.path()).unwrap();
         assert!(c.problems.iter().any(|p| p.contains("no recorded SHA-256")));
+    }
+
+    #[test]
+    fn the_lines_digest_hashes_the_sorted_lines() {
+        let want = sha256_hex(b"a 11\nb/c 22\n");
+        assert_eq!(lines_digest([("b/c", "22"), ("a", "11")]), want);
+        assert_ne!(lines_digest([("a", "22"), ("b/c", "11")]), want);
     }
 
     #[test]

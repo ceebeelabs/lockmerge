@@ -261,6 +261,29 @@ fn index(out: &TempDir) -> BTreeMap<String, String> {
         .collect()
 }
 
+/// The `[skipped.<repository>]` counts of one repository.
+fn skipped(out: &TempDir, repository: &str) -> BTreeMap<String, i64> {
+    let text = fs::read_to_string(out.path().join("cargo/INDEX.toml")).unwrap();
+    let doc: DocumentMut = text.parse().unwrap();
+    doc.get("skipped")
+        .and_then(|s| s.get(repository))
+        .and_then(|t| t.as_table())
+        .map(|t| {
+            t.iter()
+                .map(|(k, v)| (k.to_string(), v.as_integer().unwrap()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn counts(list: &[(&str, i64)]) -> BTreeMap<String, i64> {
+    list.iter().map(|(k, n)| (k.to_string(), *n)).collect()
+}
+
+fn url(r: &Repo) -> String {
+    r.path().to_string_lossy().into_owned()
+}
+
 fn case_dir(out: &TempDir, merge: &str) -> PathBuf {
     out.path().join("cargo/t-repo").join(&merge[..12])
 }
@@ -272,14 +295,22 @@ fn extract_writes_exact_bytes_manifests_and_skips_with_reasons() {
     let summary = extract(&source(&repo, 10), &opts(&out, &cache)).unwrap();
     assert!(summary.contains("MIT OR Apache-2.0"), "{summary}");
 
-    // Every considered merge is listed, with the reason it was skipped.
+    // Every candidate is listed with its result; the other considered merges
+    // are counted by reason.
     let idx = index(&out);
     assert_eq!(idx[&m["reachable"]], "case:reachable");
     assert_eq!(idx[&m["re-resolved"]], "case:re-resolved");
     assert_eq!(idx[&m["dup"]], "skipped:duplicate-change-set");
-    assert_eq!(idx[&m["add/add"]], "skipped:not-modify-modify");
-    assert_eq!(idx[&m["octopus"]], "skipped:octopus");
-    assert_eq!(idx[&m["criss-cross"]], "skipped:multi-base");
+    for label in ["add/add", "octopus", "criss-cross"] {
+        assert!(!idx.contains_key(&m[label]), "{label}: {idx:?}");
+    }
+    assert_eq!(idx.len(), 3);
+    let c = skipped(&out, &url(&repo));
+    assert_eq!(c["octopus"], 1);
+    assert_eq!(c["multi-base"], 1);
+    assert!(c["not-modify-modify"] >= 1);
+    // Every one of the 8 merge/path pairs is listed or counted.
+    assert_eq!(c.values().sum::<i64>() + 3, 8);
 
     // Byte exactness, with the non-canonical trailing comment kept.
     let dir = case_dir(&out, &m["reachable"]);
@@ -352,26 +383,94 @@ fn the_re_resolved_quota_keeps_the_headline_denominator_from_starving() {
     assert_eq!(idx[&m["re-resolved"]], "skipped:re-resolved-quota");
     assert_eq!(idx[&m["reachable"]], "case:reachable");
     assert_eq!(idx[&m["dup"]], "skipped:over-max-cases");
-    assert_eq!(idx[&m["add/add"]], "skipped:not-modify-modify");
+    assert!(!idx.contains_key(&m["add/add"]));
     assert!(!case_dir(&out, &m["re-resolved"]).exists());
 }
 
+const OTHER: &str = "https://example.invalid/other";
+
+fn legacy(repository: &str, merge: &str, result: &str) -> String {
+    format!(
+        "[[merge]]\nrepository = \"{repository}\"\nmerge_commit = \"{merge}\"\nlockfile_path = \"Cargo.lock\"\nresult = \"{result}\"\n"
+    )
+}
+
+fn seed_index(out: &TempDir, text: &str) {
+    fs::create_dir_all(out.path().join("cargo")).unwrap();
+    fs::write(out.path().join("cargo/INDEX.toml"), text).unwrap();
+}
+
 #[test]
-fn a_second_run_keeps_the_entries_of_other_repositories() {
+fn a_second_run_keeps_the_entries_and_counts_of_other_repositories() {
     let (repo, m) = scenario();
     let (out, cache) = (TempDir::new("out").unwrap(), TempDir::new("cache").unwrap());
-    fs::create_dir_all(out.path().join("cargo")).unwrap();
-    fs::write(
-        out.path().join("cargo/INDEX.toml"),
-        "[[merge]]\nrepository = \"https://example.invalid/other\"\nmerge_commit = \"abc\"\nlockfile_path = \"Cargo.lock\"\nresult = \"skipped:octopus\"\n",
-    )
-    .unwrap();
+    // The old form of another repository, and a count table of a third. A
+    // case or a choice-rule skip without `plain_git` is still a candidate.
+    // Stale entries of this repository are replaced, not added to.
+    let me = url(&repo);
+    let seed = [
+        legacy(OTHER, "abc", "skipped:octopus"),
+        legacy(OTHER, "abd", "skipped:octopus"),
+        legacy(OTHER, "abe", "skipped:not-modify-modify"),
+        legacy(OTHER, "old-case", "case:reachable"),
+        legacy(OTHER, "old-dup", "skipped:duplicate-change-set"),
+        legacy(OTHER, "old-re", "skipped:re-resolved-quota"),
+        legacy(OTHER, "old-clean", "skipped:git-clean-quota"),
+        legacy(OTHER, "old-max", "skipped:over-max-cases"),
+        legacy(&me, "stale", "skipped:octopus"),
+        "[skipped.\"https://example.invalid/third\"]\nno-base = 7\n".to_string(),
+        format!("[skipped.\"{}\"]\nno-base = 9\n", me.replace('\\', "\\\\")),
+    ]
+    .concat();
+    seed_index(&out, &seed);
     extract(&source(&repo, 10), &opts(&out, &cache)).unwrap();
+    let path = out.path().join("cargo/INDEX.toml");
+    let first = fs::read_to_string(&path).unwrap();
+    // The writer reads its own count tables back unchanged.
     extract(&source(&repo, 10), &opts(&out, &cache)).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), first);
+
     let idx = index(&out);
-    assert_eq!(idx["abc"], "skipped:octopus");
+    let kept = ["old-case", "old-dup", "old-re", "old-clean", "old-max"];
+    for k in kept {
+        assert!(idx.contains_key(k), "{k}: {idx:?}");
+    }
     assert_eq!(idx[&m["reachable"]], "case:reachable");
-    assert_eq!(idx.len(), 1 + 8);
+    assert_eq!(idx.len(), kept.len() + 3);
+    assert_eq!(
+        skipped(&out, OTHER),
+        counts(&[("not-modify-modify", 1), ("octopus", 2)])
+    );
+    assert_eq!(
+        skipped(&out, "https://example.invalid/third"),
+        counts(&[("no-base", 7)])
+    );
+    assert!(!skipped(&out, &me).contains_key("no-base"));
+    assert_eq!(skipped(&out, &me)["octopus"], 1);
+}
+
+#[test]
+fn an_index_whose_counts_cannot_be_kept_exactly_is_refused() {
+    let (repo, _) = scenario();
+    let table = format!("[skipped.\"{OTHER}\"]\n");
+    for bad in [
+        // Both forms for one repository: adding them could count twice.
+        format!(
+            "{}{table}octopus = 1\n",
+            legacy(OTHER, "abc", "skipped:octopus")
+        ),
+        format!("{table}octopus = -1\n"),
+        format!("{table}octopus = \"1\"\n"),
+        "skipped = 1\n".to_string(),
+        format!("[skipped]\n\"{OTHER}\" = 1\n"),
+    ] {
+        let (out, cache) = (TempDir::new("out").unwrap(), TempDir::new("cache").unwrap());
+        seed_index(&out, &bad);
+        let err = extract(&source(&repo, 10), &opts(&out, &cache)).unwrap_err();
+        assert!(err.contains("INDEX.toml"), "{bad}: {err}");
+        let after = fs::read_to_string(out.path().join("cargo/INDEX.toml")).unwrap();
+        assert_eq!(after, bad);
+    }
 }
 
 #[test]
@@ -650,8 +749,12 @@ fn the_index_records_what_plain_git_does_with_each_case() {
         let want = if conflict { "conflict" } else { "clean" };
         assert_eq!(plain[&m[label]], want, "{label}");
     }
-    // A merge skipped before it is a candidate has no outcome to record.
+    // A merge skipped before it is a candidate has no entry at all.
     assert_eq!(plain.len(), HISTORY.len());
+    assert_eq!(
+        doc["merge"].as_array_of_tables().unwrap().len(),
+        plain.len()
+    );
 }
 
 #[test]
@@ -742,41 +845,49 @@ fn extract_saves_trimmed_index_files_with_the_records_of_the_lockfile_versions()
     assert_eq!(c.index.len(), 2);
     assert!(c.index.iter().any(|f| f.rel == "idx-1/.cache/2/pa"));
 
-    // The reduction is labeled: the original's SHA-256 and the versions kept,
-    // next to the SHA-256 of the saved file.
+    // The provenance of the reductions is one digest over the originals, and
+    // each tree has one digest instead of per-file entries.
     let toml: DocumentMut = fs::read_to_string(dir.join("case.toml"))
         .unwrap()
         .parse()
         .unwrap();
-    let reds = toml["index_reduction"].as_array_of_tables().unwrap();
-    assert_eq!(reds.len(), 2);
-    let r = reds
-        .iter()
-        .find(|t| t["file"].as_str() == Some("index/idx-1/.cache/2/pa"))
-        .unwrap();
-    assert_eq!(
-        r["original_sha256"].as_str().unwrap(),
+    assert!(toml.get("index_reduction").is_none());
+    let original = |e: &str| {
+        let n = "pa";
         lockmerge_bench::util::sha256_hex(&cache_file(
-            "1",
-            &[rec("pa", "0.9.0"), rec("pa", "1.0.0"), rec("pa", "2.0.0")]
+            e,
+            &[rec(n, "0.9.0"), rec(n, "1.0.0"), rec(n, "2.0.0")],
         ))
+    };
+    let digest = |lines: [String; 2]| lockmerge_bench::util::sha256_hex(lines.concat().as_bytes());
+    assert_eq!(
+        toml["index_originals_sha256"].as_str().unwrap(),
+        digest([
+            format!("index/idx-1/.cache/2/pa {}\n", original("1")),
+            format!("index/idx-2/.cache/2/pa {}\n", original("2")),
+        ])
     );
-    let kept: Vec<&str> = r["versions"]
-        .as_array()
+    let kept = |e: &str| lockmerge_bench::util::sha256_hex(&one("pa", e));
+    assert_eq!(
+        toml["index_tree_sha256"].as_str().unwrap(),
+        digest([
+            format!("idx-1/.cache/2/pa {}\n", kept("1")),
+            format!("idx-2/.cache/2/pa {}\n", kept("2")),
+        ])
+    );
+    assert!(toml["manifests_tree_sha256"].as_str().is_some());
+    let listed: Vec<&str> = toml["sha256"]
+        .as_table()
         .unwrap()
         .iter()
-        .filter_map(|v| v.as_str())
+        .map(|(k, _)| k)
         .collect();
-    assert_eq!(kept, ["1.0.0"]);
-    assert_eq!(
-        toml["sha256"]["index/idx-1/.cache/2/pa"].as_str().unwrap(),
-        lockmerge_bench::util::sha256_hex(&one("pa", "1"))
-    );
+    assert_eq!(listed, ["base", "ours", "theirs", "expected"]);
 
-    // A changed byte fails the recorded hash.
+    // A changed byte fails the tree digest.
     fs::write(dir.join("index/idx-1/.cache/2/pa"), b"pD").unwrap();
     let c = load_case("cargo", "cargo/t-repo/x", &dir).unwrap();
-    assert!(c.problems.iter().any(|p| p.contains("idx-1/.cache/2/pa")));
+    assert!(c.problems.iter().any(|p| p.contains("index_tree_sha256")));
 }
 
 #[test]
@@ -823,7 +934,10 @@ fn without_a_cargo_home_no_index_is_saved() {
     let (out, cache) = (TempDir::new("out").unwrap(), TempDir::new("cache").unwrap());
     let summary = extract(&source(&repo, 10), &opts(&out, &cache)).unwrap();
     assert!(!summary.contains("registry package"), "{summary}");
-    assert!(!case_dir(&out, &m["reachable"]).join("index").exists());
+    let dir = case_dir(&out, &m["reachable"]);
+    assert!(!dir.join("index").exists());
+    let toml = fs::read_to_string(dir.join("case.toml")).unwrap();
+    assert!(!toml.contains("index_"), "{toml}");
 }
 
 #[test]
@@ -1053,6 +1167,8 @@ fn a_subject_without_the_pull_request_number_is_not_a_squash_commit() {
             ..Squash::default()
         });
         assert!(!idx.contains_key(&l.squash), "{subject}: {idx:?}");
+        // Nothing was considered at all, so nothing is counted either.
+        assert!(skipped(&_out, &url(&l.repo)).is_empty(), "{subject}");
     }
 }
 
@@ -1062,9 +1178,12 @@ fn two_commits_naming_the_pull_request_are_ambiguous_and_skipped() {
         second_commit: true,
         ..Squash::default()
     });
-    // Listed under the pull request head, with the reason.
-    assert_eq!(idx[&l.head], "skipped:squash-ambiguous-commit");
-    assert!(!idx.contains_key(&l.squash));
+    // Not a candidate: counted, not listed.
+    assert!(idx.is_empty(), "{idx:?}");
+    assert_eq!(
+        skipped(&out, &url(&l.repo)),
+        counts(&[("squash-ambiguous-commit", 1)])
+    );
     assert!(!case_dir(&out, &l.squash).exists());
 }
 
@@ -1152,11 +1271,15 @@ fn a_path_both_sides_changed_cannot_be_proven_and_is_skipped() {
 
 #[test]
 fn a_pull_request_that_leaves_the_lockfile_alone_is_not_a_candidate() {
-    let (l, idx, _out) = run_squash(Squash {
+    let (l, idx, out) = run_squash(Squash {
         lock_untouched: true,
         ..Squash::default()
     });
-    assert_eq!(idx[&l.squash], "skipped:not-modify-modify");
+    assert!(idx.is_empty(), "{idx:?}");
+    assert_eq!(
+        skipped(&out, &url(&l.repo)),
+        counts(&[("not-modify-modify", 1)])
+    );
 }
 
 #[test]
@@ -1311,7 +1434,8 @@ fn a_branch_resolution_changed_by_a_later_commit_is_unsettled() {
         },
         true,
     );
-    assert_eq!(index(&out)[&b.merge], "skipped:pr-merge-unsettled");
+    assert_eq!(entries_for(&out, &b.merge), 0);
+    assert_eq!(skipped(&out, &url(&b.repo))["pr-merge-unsettled"], 1);
     assert!(!case_dir(&out, &b.merge).exists());
 }
 
@@ -1324,7 +1448,8 @@ fn a_branch_merge_of_an_unmerged_pull_request_is_skipped() {
         },
         true,
     );
-    assert_eq!(index(&out)[&b.merge], "skipped:pr-not-merged");
+    assert_eq!(entries_for(&out, &b.merge), 0);
+    assert_eq!(skipped(&out, &url(&b.repo))["pr-not-merged"], 1);
     assert!(!case_dir(&out, &b.merge).exists());
 }
 
