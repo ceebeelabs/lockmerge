@@ -1,6 +1,6 @@
 # 0022. Cover case trees with one digest and count non-candidate skips (amends ADR 0007)
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-30
 
 ## Context
