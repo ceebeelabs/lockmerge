@@ -158,7 +158,7 @@ ours and theirs with the committed resolution as expected. Everything else is
 skipped with a reason, recorded in `INDEX.toml`, never guessed:
 
 - `skipped:squash-ambiguous-commit`: more than one commit names the pull
-  request (listed under the pull request head).
+  request (only counted, once per lockfile path; section 6.1).
 - `skipped:squash-overlap-unproven`: the pull request and the default branch
   both changed a path other than a lockfile, and the three-way proof below
   fails: git conflicts on a path other than a lockfile, or the merged tree
@@ -179,9 +179,9 @@ lockfile conflict of that merge is ignored: `expected` is always `S`'s
 lockfile, never the merge-tree output.
 
 A pull request without a commit that names it (not merged, or merged some
-other way) is not listed. `case.toml` records `pull_request = <n>`; its
-`merge_commit` is `S` and `parents` are `[S's parent, head]`. Squash cases are
-appended after the merge commits in the order of choice (section 6.1).
+other way) gets no squash entry or count. `case.toml` records `pull_request =
+<n>`; its `merge_commit` is `S` and `parents` are `[S's parent, head]`. Squash
+cases are appended after the merge commits in the order of choice (section 6.1).
 
 **Merges in a pull request's own history (opt-in, issue #107, ADR 0021).** A
 source with `pr_branch_merges = true` (it fetches `refs/pull/*` itself) also
