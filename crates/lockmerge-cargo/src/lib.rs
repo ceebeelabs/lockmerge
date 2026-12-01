@@ -16,6 +16,9 @@
 //!   when a manifest is unavailable or not read exactly.
 //! - [`union`] reads a manifest text conflict that is two insertions in one
 //!   dependency table as both (M4, ADR 0019); every other conflict is R14.
+//! - A source change one branch made to a git or registry package is a
+//!   one-sided move (R12, ADR 0023), proven like a version
+//!   change and refused with R12 when its own conditions fail.
 //! - The native-links proof (V6, refused as R15) reads Cargo's registry index
 //!   cache through [`lockmerge_core::IndexCache`] ([`index`], pinned in
 //!   `docs/formats/cargo-registry-index.md`) when each side added different
@@ -37,6 +40,7 @@ mod moves;
 pub mod parse;
 mod rules;
 mod shared;
+mod sources;
 mod union;
 pub mod write;
 

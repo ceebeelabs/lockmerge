@@ -6,6 +6,7 @@
 use crate::find::{Found, Side, check_patch, covers_combined, find_with, read_side};
 use crate::manifest::Unread;
 use crate::model::{Id, Lock};
+use crate::sources::SourceMove;
 use lockmerge_core::{Context, Role};
 use semver::Version;
 use std::cell::{Cell, OnceCell, RefCell};
@@ -52,6 +53,8 @@ pub struct Shared {
     sides: [OnceCell<Result<Side, Unread>>; 3],
     reach: OnceCell<[BTreeSet<Id>; 3]>,
     pub groups: RefCell<Vec<Group>>,
+    /// The one-sided source changes whose lockfile conditions hold (R12).
+    pub source_moves: RefCell<Vec<SourceMove>>,
     /// Packages removed on one side and changed on the other that M3 may
     /// still prune; one left in the merged set is an R5 refusal.
     pub pending: RefCell<BTreeSet<Id>>,
@@ -84,6 +87,7 @@ impl Shared {
             sides: [OnceCell::new(), OnceCell::new(), OnceCell::new()],
             reach: OnceCell::new(),
             groups: RefCell::new(Vec::new()),
+            source_moves: RefCell::new(Vec::new()),
             pending: RefCell::new(BTreeSet::new()),
             links_proof: Cell::new(false),
         }

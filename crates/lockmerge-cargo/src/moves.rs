@@ -9,6 +9,7 @@ use crate::model::{Id, compat_class};
 use crate::parse::role_name;
 use crate::rules::{CrateKey, crate_label, crate_source, join, refusal, versions_by_crate};
 use crate::shared::{Fail, Group, ROLES, Shared, admits, names, path_dependents, targets};
+use crate::sources::{self, SourceMove};
 use lockmerge_core::{Context, Proof, ReasonCode, Refusal, Role};
 use semver::Version;
 use std::collections::{BTreeMap, BTreeSet};
@@ -299,16 +300,24 @@ fn check(
 ) -> Result<(), Refusal> {
     let base = &sh.models[0];
     let vb = ids_by_crate(base);
+    let source_moves = sh.source_moves.borrow().clone();
     for i in [1usize, 2] {
         let role = ROLES[i];
         let (side, other) = (&sh.models[i], &sh.models[3 - i]);
         let (vs, vj) = (ids_by_crate(side), ids_by_crate(other));
         let mut explained: Vec<(&Id, &Id)> = Vec::new();
+        for m in source_moves.iter().filter(|m| m.role == role) {
+            source_move(sh, cx, proofs, manifests, m)?;
+            explained.push((&m.from, &m.to));
+        }
         for (key, before) in &vb {
             let Some(after) = vs.get(key) else { continue };
             let removed: Vec<&Id> = before.difference(after).copied().collect();
             let added: Vec<&Id> = after.difference(before).copied().collect();
-            if removed.is_empty() || added.is_empty() || is_group(sh, key) {
+            let source_moved = source_moves
+                .iter()
+                .any(|m| m.role == role && removed == [&m.from] && added == [&m.to]);
+            if removed.is_empty() || added.is_empty() || is_group(sh, key) || source_moved {
                 continue;
             }
             let other_after = vj.get(key);
@@ -483,8 +492,20 @@ fn one_sided_move(
     }
     proofs.push(cx.proof(B1, facts(b, n)));
 
-    // C: the dependents were resolved in this side, and its features are the
-    // merged ones.
+    coverage(sh, cx, proofs, role, &ids, &subject, &facts(b, n))
+}
+
+/// C: the dependents of a moved crate (`ids`, old and new) were resolved in the
+/// moving side, and that side's features are the merged ones.
+fn coverage(
+    sh: &Shared,
+    cx: &Context<'_>,
+    proofs: &mut Vec<Proof>,
+    role: Role,
+    ids: &BTreeSet<&Id>,
+    subject: &str,
+    facts: &[(&'static str, String)],
+) -> Result<(), Refusal> {
     let side = sh.model(role);
     let other = &sh.models[if role == Role::Ours { 2 } else { 1 }];
     for (x, xp) in &other.packages {
@@ -492,15 +513,50 @@ fn one_sided_move(
             continue;
         }
         if !side.packages.contains_key(x) && sh.models[0].packages.get(x) != Some(xp) {
-            let mut f = facts(b, n);
+            let mut f = facts.to_vec();
             f.push(("detail", format!("{x} exists only on the other branch")));
-            return Err(Refusal::new(codes::FEATURES, vec![subject], f));
+            return Err(Refusal::new(codes::FEATURES, vec![subject.to_string()], f));
         }
     }
     sh.covers(role, cx)
-        .map_err(|f| from_fail(codes::FEATURES, subject.clone(), &f, facts(b, n)))?;
-    proofs.push(cx.proof(C, facts(b, n)));
+        .map_err(|f| from_fail(codes::FEATURES, subject.to_string(), &f, facts.to_vec()))?;
+    proofs.push(cx.proof(C, facts.to_vec()));
     Ok(())
+}
+
+/// A source change on one branch (R12, ADR 0023): the pair and the other
+/// branch's side of it are proven already, so F, B1 and C remain, as for a
+/// version change.
+fn source_move(
+    sh: &Shared,
+    cx: &Context<'_>,
+    proofs: &mut Vec<Proof>,
+    manifests: bool,
+    m: &SourceMove,
+) -> Result<(), Refusal> {
+    let (b, n) = (&m.from, &m.to);
+    let subject = b.name.clone();
+    let facts = vec![
+        ("branch", role_name(m.role).to_string()),
+        ("from", b.to_string()),
+        ("to", n.to_string()),
+    ];
+    // F: the new entry keeps every dependency name of the old one.
+    let have = names(&sh.model(m.role).packages[n].edges);
+    let wanted = names(&sh.models[0].packages[b].edges);
+    if let Some(missing) = wanted.difference(&have).next() {
+        let mut f = facts;
+        f.push(("detail", format!("{n} lacks the dependency {missing}")));
+        return Err(Refusal::new(codes::FEATURES, vec![subject], f));
+    }
+    if !manifests {
+        return Ok(());
+    }
+    proofs.push(cx.proof(F, facts.clone()));
+    sources::declared(sh, cx, m, &facts)?;
+    proofs.push(cx.proof(B1, facts.clone()));
+    let ids: BTreeSet<&Id> = [b, n].into_iter().collect();
+    coverage(sh, cx, proofs, m.role, &ids, &subject, &facts)
 }
 
 /// A package of base that `role`'s side changed while the other side left it

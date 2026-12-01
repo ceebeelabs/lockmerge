@@ -6,13 +6,9 @@ use crate::codes::{self, M1, M2, M3};
 use crate::manifest::{Decl, Source, dir_of};
 use crate::model::{Id, Package};
 use crate::shared::{Shared, admits, names, targets};
+use crate::sources::CRATES_IO;
 use lockmerge_core::{Conflict, Context, Draft, Refusal, Removal, Role, Verdict};
 use std::collections::{BTreeMap, BTreeSet};
-
-const CRATES_IO: [&str; 2] = [
-    "registry+https://github.com/rust-lang/crates.io-index",
-    "sparse+https://index.crates.io/",
-];
 
 /// A conflict the base rules did not settle.
 pub fn decide(sh: &Shared, cx: &Context<'_>, c: &Conflict<'_, Id, Package>) -> Verdict<Package> {
@@ -188,7 +184,7 @@ fn m2(
                     return Err(format!("{t} does not satisfy {req}"));
                 }
             }
-            (Some(src), Source::Git(_)) if src.starts_with("git+") => {
+            (Some(src), Source::Git { .. }) if src.starts_with("git+") => {
                 if let Some(req) = &d.req
                     && !admits(req, &t.version)
                 {
