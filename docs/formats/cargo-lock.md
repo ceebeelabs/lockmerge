@@ -106,10 +106,10 @@ dependency name of the old one only when the new version's index entry (4.5,
 "Registry index cache") has no dependency with that name in any form: optional,
 target-specific, renamed, of any kind or for any feature. Every missing name
 must pass. F refuses when the entry is missing or unreadable, or when it still
-lists the name. The exception does not apply to M1, to a path package, or to a
-package that loses a dependency without a version change. F needs no manifest,
-so it applies in the fallback too. It still refuses some legitimate bumps that
-drop a dependency; that cost is accepted.
+lists the name. The exception does not apply to M1, to a path package, to a
+source change (R12), or to a package that loses a dependency without a version
+change. F needs no manifest, so it applies in the fallback too. It still
+refuses some legitimate bumps that drop a dependency; that cost is accepted.
 Accept: rand_core 0.6.2 (base), 0.6.3 (ours), 0.6.4 (theirs), all with the same
 dependency names. Refuse: ours has `getrandom` on rand_core 0.6.3 (feature
 enabled), theirs' 0.6.4 has none; this holds with no manifests, with ours not
@@ -300,7 +300,14 @@ on `old-crate`: the removal conflicts with a live edge (R5 stays).
 - R9. Ambiguous or unresolvable edge in an input; two path packages with the same name and version.
 - R10. Any difference in `[[patch.unused]]`, `[root]`, `[metadata]` or `replace`, or any key we do not know.
 - R11. Prerelease versus release difference on one package; any non-semver version string.
-- R12. A source string changes for the same name and version. *Pending acceptance:* [ADR 0023](../adr/0023-accept-a-one-sided-git-source-change.md) (Proposed) would amend R12 to accept such a change of a non-path entry made on one branch only, under its conditions. Until it is accepted, R12 refuses as stated here.
+- R12. A source string changes for the same name and version, except a change of a non-path entry that one branch made alone ([ADR 0023](../adr/0023-accept-a-one-sided-git-source-change.md)). That change is a one-sided move from base's id to the moving branch's, accepted only if all of these hold:
+  - *An unambiguous pair.* Base and the other branch have the name and version at the old source only, the moving branch at the new one only, neither is a path source, and the old and the new id are the only ids of that crate name the moving branch dropped and added.
+  - *The other branch left the entry alone.* Its entry for the old id is byte-identical to base's and its dependencies resolve to the same ids.
+  - *No new edge.* No entry of the other branch gains a dependency on the old or the new id (an entry that base lacks gains all of its own).
+  - *The merged manifest declares the new source.* A path package depends on the new id in the moving branch's lockfile, and every path package with an edge into either id declares the crate, in every declaration in its merged manifest, from the new source. A git declaration matches `git+<url>[?<branch|tag|rev>=<value>]#<commit>` when the URL and the reference key and value are the declared ones, character for character (a `rev` is not matched by abbreviation or by the commit); the commit is the one the moving branch locked. A value with characters other than letters, digits, `.`, `_`, `-` and `/` is not compared, since Cargo may encode it in the lockfile. A registry declaration (the `registry` key is not read) matches the crates.io sources only. A source that no declaration shows, such as that of a git crate reached only through another crate, is not proven.
+  - *F, B1 and C, as for a version bump.* The new entry keeps every dependency name (`FEATURES`; rule F's exception for a dropped dependency is for version bumps only), a declared requirement admits the version (`REQUIREMENT`), and the merged manifests select what the moving branch was resolved with (`FEATURES`). Without manifests the change is refused (R14), and a `[patch]` that differs between the branches refuses as before (R14). The other branch's own changes still need what they needed (a path package of its that lost or gained a dependency needs C against its manifests, which a changed declaration fails).
+
+  A failed condition of the first four is R12. R15 applies to the new id as to any id only one branch added. A change made on both branches, even the same one, and disjoint sources added on both sides are refused. Examples: ours moves a `branch = "main"` git dependency to a new commit and theirs drops an unrelated dependency (accept); the merged manifest says `branch = "next"`, or still names the registry while the lockfile moved to git (refuse).
 - R13. The merged lockfile satisfies the merged manifest for every part the rules above do not check (registry crates' requirements on each other, features). Not provable here; it is the job of the benchmark and CI check (section 6).
 - R15. A registry or git id added only by ours and a different registry or git id added only by theirs, and either side's id is a git source, or the `links` proof (4.5) fails: the cache is absent, unreadable or in a format we cannot read exactly; an id has no entry, or its checksum differs from the entry's; a git source id that only one side holds is in the merged set; a path package's `links` cannot be read; or two packages share a `links` value. Examples: ours adds git crate `native-a` to member a and theirs git crate `native-b` to member b, both `links = "sqlite3"` (always refused); ours adds `libgit2-sys` 0.11 and theirs 0.12 (both `links = "git2"`), or ours adds `libsqlite3-sys` and theirs `sqlite3-src` (both `links = "sqlite3"`).
 - Codes of the manifest rules in `lockmerge-cargo` that the list above does not number: `DOWNGRADE` (rule D), `FEATURES` (rules C and F: the merged manifests may select features the taken entry was not resolved with, or the entry lacks a dependency another version has, other than a one-sided bump of a registry crate whose new version's index entry does not list that dependency in any form ([ADR 0024](../adr/0024-accept-a-dropped-dependency-the-index-never-lists.md))) and `REQUIREMENT` (rule B1: a merged path manifest does not admit the version taken). When M1's conditions fail the refusal is R3; when M2's fail, R6.
@@ -461,7 +468,7 @@ is missing on a side, or does not merge cleanly as text (other than the insertio
 4.2 only, for the whole file. M3 and the registry-dependents part of M1
 (conditions b to d, when no path package exists at all, since features can come
 from any member, see condition e) still apply, with D, F and V6, since they need
-no manifest (V6's proof reads the registry index cache; without it, R15 refuses. F reads it for a dropped dependency; without it, F refuses). M2, the path-dependents part of M1 and B1 (for a crate with a path dependent) refuse (R14).
+no manifest (V6's proof reads the registry index cache; without it, R15 refuses. F reads it for a dropped dependency; without it, F refuses). M2, the path-dependents part of M1, B1 (for a crate with a path dependent) and a one-sided source change (R12) refuse (R14).
 
 ### 4.7 Accept and refuse tests (one pair per rule)
 
@@ -476,6 +483,7 @@ no manifest (V6's proof reads the registry index cache; without it, R15 refuses.
 | C | cross-class upgrade when the other side changed no feature selection | other side enables a feature the new class lacks; direct forwarding (`legacy = ["rand/min_const_gen"]`) and bridge forwarding (`legacy = ["bridge/legacy"]`) with rand 0.8 to 0.9; manifests unavailable |
 | B1 | one-sided serde bump; other side adds a crate to another member | other side pins `=1.0.100` in a manifest only |
 | M3 | only dependent removed by ours, entry changed by theirs | another package still depends on it |
+| R12 | one-sided commit change of a git dependency declared from a branch; other side drops an unrelated dependency | merged manifest declares another branch, URL or source kind; the other side changed the entry or gained an edge into it; changed on both sides |
 
 Manifest handling has its own tests (4.5): a manifest whose three-way text
 merge conflicts falls back to lockfile-only rules; a working tree that differs

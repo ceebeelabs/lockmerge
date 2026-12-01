@@ -33,8 +33,12 @@ pub enum Source {
     Registry,
     /// A path dependency, as a normalized repository path of its directory.
     Path(String),
-    /// A git dependency: the url and the branch, tag or revision, as written.
-    Git(String),
+    /// A git dependency: the url, and the `branch`, `tag` or `rev` key as
+    /// `<key>=<value>`, both as written.
+    Git {
+        url: String,
+        reference: Option<String>,
+    },
 }
 
 /// One dependency declaration, after resolving `workspace = true`.
@@ -246,10 +250,10 @@ fn resolve(key: &str, raw: &Raw, dir: &str, ws: Option<&Workspace>) -> Result<De
     let source = match (&base.path, &base.git) {
         (Some(_), Some(_)) => return unread(format!("dependency {key} has a path and a git url")),
         (Some(p), None) => Source::Path(join(base_dir, p)?),
-        (None, Some(g)) => Source::Git(match &base.git_ref {
-            Some(r) => format!("{g}?{r}"),
-            None => g.clone(),
-        }),
+        (None, Some(g)) => Source::Git {
+            url: g.clone(),
+            reference: base.git_ref.clone(),
+        },
         (None, None) => Source::Registry,
     };
     if source == Source::Registry && base.version.is_none() {

@@ -1,0 +1,4 @@
+source = "Hand-built reduction of the shape of the real corpus refusals of issue #114 (a bump of a git dependency taken from a branch); names, commits and checksums are synthetic. Ours moves editor from one commit of main to another; theirs drops cli's dependency on spare."
+path = "Cargo.lock"
+outcome = "merged"
+applied = ["cargo.E1", "cargo.F", "cargo.B1", "cargo.C", "cargo.C", "core.B2", "core.B2", "core.B4", "core.B3", "core.B1", "core.B4", "cargo.V2", "cargo.V3", "cargo.V4", "cargo.V5"]

@@ -67,7 +67,7 @@ libc = "0.2"
     );
     assert!(matches!(
         m.deps[&(Kind::Normal, None, "g".to_string())].source,
-        Source::Git(ref s) if s.ends_with("?branch=main")
+        Source::Git { reference: Some(ref r), .. } if r == "branch=main"
     ));
     assert!(m.deps.contains_key(&(
         Kind::Normal,

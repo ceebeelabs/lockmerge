@@ -1,0 +1,4 @@
+source = "Hand-built reduction of the shape of the real corpus refusals of issue #114 (a bump of a git dependency taken from a branch); names, commits and checksums are synthetic. As the accept case, but the merged manifest declares editor from the branch next."
+path = "Cargo.lock"
+outcome = "refused"
+code = "cargo.R12"

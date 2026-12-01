@@ -105,7 +105,7 @@ pub static RULES: &[RuleDef] = &[
     },
     RuleDef {
         id: B1,
-        summary: "A one-sided version change is taken when every path package that depends on the crate still admits the new version in the merged manifest.",
+        summary: "A one-sided version or source change is taken when every path package that depends on the crate admits the new version, and declares the new source, in the merged manifest.",
         notice: None,
         adr: "0008#4",
     },

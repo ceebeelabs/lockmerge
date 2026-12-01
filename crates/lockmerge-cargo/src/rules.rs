@@ -7,6 +7,7 @@ use crate::model::{Id, Lock, Package, compat_class};
 use crate::moves;
 use crate::parse::role_name;
 use crate::shared::{ROLES, Shared};
+use crate::sources;
 use lockmerge_core::{Context, Draft, Findings, IndexCache, Proof, Refusal, Role};
 use semver::Version;
 use std::collections::{BTreeMap, BTreeSet};
@@ -20,10 +21,10 @@ pub(crate) fn refusal(
 }
 
 /// What must agree across the three inputs. Checked in a fixed order: version
-/// (R1), checksums (R2), sources (R12), prerelease changes (R11), versions both
-/// sides bumped (M1, else R3), changes one side made to existing packages (D,
-/// F, B1, C, else R14), crates only each side added (R15), and the sort order
-/// of ties (V5).
+/// (R1), checksums (R2), source changes (R12), prerelease changes (R11),
+/// versions both sides bumped (M1, else R3), changes one side made to existing
+/// packages (D, F, B1, C, else R14), crates only each side added (R15), and the
+/// sort order of ties (V5).
 pub fn envelope(models: [&Lock; 3], sh: &Shared, cx: &Context<'_>) -> Result<Vec<Proof>, Refusal> {
     let version = models[0].version;
     if let Some(i) = (1..3).find(|&i| models[i].version != version) {
@@ -40,13 +41,13 @@ pub fn envelope(models: [&Lock; 3], sh: &Shared, cx: &Context<'_>) -> Result<Vec
         ));
     }
     checksums(&models)?;
-    sources(&models)?;
+    sources::check(sh)?;
     prereleases(&models)?;
     let mut proofs = vec![cx.proof(E1, vec![("version", version.to_string())])];
     moves::groups(sh, cx)?;
     moves::moves(sh, cx, &mut proofs)?;
     different_additions(&models, sh, cx)?;
-    tie_order(&models)?;
+    tie_order(&models, sh)?;
     Ok(proofs)
 }
 
@@ -68,47 +69,6 @@ fn checksums(models: &[&Lock; 3]) -> Result<(), Refusal> {
         }
     }
     Ok(())
-}
-
-/// Per (name, version), the sources each input has.
-fn sources_by_version(m: &Lock) -> BTreeMap<(&str, &Version), BTreeSet<&Option<String>>> {
-    let mut out: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
-    for id in m.packages.keys() {
-        out.entry((id.name.as_str(), &id.version))
-            .or_default()
-            .insert(&id.source);
-    }
-    out
-}
-
-/// R12: no (name, version) has one set of sources in one input and a disjoint
-/// set in another.
-fn sources(models: &[&Lock; 3]) -> Result<(), Refusal> {
-    let per: Vec<_> = models.iter().map(|m| sources_by_version(m)).collect();
-    for (a, b) in [(0, 1), (0, 2), (1, 2)] {
-        for (key, sa) in &per[a] {
-            if let Some(sb) = per[b].get(key)
-                && sa.is_disjoint(sb)
-            {
-                return Err(refusal(
-                    codes::R12,
-                    format!("{} {}", key.0, key.1),
-                    vec![
-                        (role_name(ROLES[a]), show(sa)),
-                        (role_name(ROLES[b]), show(sb)),
-                    ],
-                ));
-            }
-        }
-    }
-    Ok(())
-}
-
-fn show(set: &BTreeSet<&Option<String>>) -> String {
-    set.iter()
-        .map(|s| s.as_deref().unwrap_or("path"))
-        .collect::<Vec<_>>()
-        .join(", ")
 }
 
 /// A source without the precise git commit (`#<commit>`), so that an update of
@@ -354,14 +314,22 @@ fn native_links(
 /// V5, ties: Cargo sorts ids by name, version, then source, and how it orders
 /// two sources of one name and version is not verified. Two such ids may be
 /// written only if some input contains both, in the order this crate writes
-/// (an input that is not in that order is refused at parse time).
-fn tie_order(models: &[&Lock; 3]) -> Result<(), Refusal> {
+/// (an input that is not in that order is refused at parse time). The two ids
+/// of a one-sided source change are never written together: the merged set
+/// drops the old one.
+fn tie_order(models: &[&Lock; 3], sh: &Shared) -> Result<(), Refusal> {
     let ids: BTreeSet<&Id> = models.iter().flat_map(|m| m.packages.keys()).collect();
     let ids: Vec<&Id> = ids.into_iter().collect();
     for pair in ids.windows(2) {
         let (a, b) = (pair[0], pair[1]);
+        let moved = sh
+            .source_moves
+            .borrow()
+            .iter()
+            .any(|m| (&m.from, &m.to) == (a, b) || (&m.from, &m.to) == (b, a));
         if a.name == b.name
             && a.version == b.version
+            && !moved
             && !models
                 .iter()
                 .any(|m| m.packages.contains_key(a) && m.packages.contains_key(b))

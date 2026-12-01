@@ -32,35 +32,42 @@ pub fn render(version: u8, items: &[(&Id, &Package)]) -> Option<Vec<u8>> {
     let mut out = String::from(HEADER);
     out.push_str(&format!("version = {version}\n"));
     for (id, pkg) in items {
-        out.push_str("\n[[package]]\n");
-        field(&mut out, "name", &id.name)?;
-        field(&mut out, "version", &id.version.to_string())?;
-        if let Some(source) = &id.source {
-            field(&mut out, "source", source)?;
-        }
-        if let Some(checksum) = &pkg.checksum {
-            field(&mut out, "checksum", checksum)?;
-        }
-        if !pkg.edges.is_empty() {
-            out.push_str("dependencies = [\n");
-            let mut forms = Vec::new();
-            for target in &pkg.edges {
-                let form = edge_form(&ids, target)?;
-                let text = form.text();
-                // The text must name exactly the target in this very file.
-                if resolve_edge(ids.iter().copied(), &text) != Ok(target) || !is_plain(&text) {
-                    return None;
-                }
-                forms.push(form);
-            }
-            forms.sort();
-            for form in forms {
-                out.push_str(&format!(" \"{}\",\n", form.text()));
-            }
-            out.push_str("]\n");
-        }
+        out.push_str(&entry(&ids, id, pkg)?);
     }
     Some(out.into_bytes())
+}
+
+/// The text of one package's entry, from its blank line on, in a file whose
+/// packages are `ids`. `None` as for [`render`].
+pub fn entry(ids: &[&Id], id: &Id, pkg: &Package) -> Option<String> {
+    let mut out = String::from("\n[[package]]\n");
+    field(&mut out, "name", &id.name)?;
+    field(&mut out, "version", &id.version.to_string())?;
+    if let Some(source) = &id.source {
+        field(&mut out, "source", source)?;
+    }
+    if let Some(checksum) = &pkg.checksum {
+        field(&mut out, "checksum", checksum)?;
+    }
+    if !pkg.edges.is_empty() {
+        out.push_str("dependencies = [\n");
+        let mut forms = Vec::new();
+        for target in &pkg.edges {
+            let form = edge_form(ids, target)?;
+            let text = form.text();
+            // The text must name exactly the target in this very file.
+            if resolve_edge(ids.iter().copied(), &text) != Ok(target) || !is_plain(&text) {
+                return None;
+            }
+            forms.push(form);
+        }
+        forms.sort();
+        for form in forms {
+            out.push_str(&format!(" \"{}\",\n", form.text()));
+        }
+        out.push_str("]\n");
+    }
+    Some(out)
 }
 
 fn field(out: &mut String, key: &str, value: &str) -> Option<()> {
