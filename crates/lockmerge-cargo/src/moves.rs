@@ -4,6 +4,7 @@
 //! (`docs/formats/cargo-lock.md` section 4.2).
 
 use crate::codes::{self, B1, C, D, F};
+use crate::index;
 use crate::manifest::Source;
 use crate::model::{Id, compat_class};
 use crate::parse::role_name;
@@ -388,7 +389,8 @@ fn one_sided_move(
         proofs.push(cx.proof(D, facts(b, n)));
     }
 
-    // F: the new entry keeps every dependency name of the old one. The other
+    // F: the new entry keeps every dependency name of the old one, unless the
+    // new version of a registry crate never lists it (ADR 0024). The other
     // branch left the old version in place, and must not have changed what it
     // depends on: that change (a feature enabled there) would be lost.
     let other_entry = sh.models[if role == Role::Ours { 2 } else { 1 }]
@@ -437,13 +439,28 @@ fn one_sided_move(
     }
     let have = names(&sh.model(role).packages[n].edges);
     let wanted = names(&sh.models[0].packages[b].edges);
-    if let Some(missing) = wanted.difference(&have).next() {
-        let mut f = facts(b, n);
-        f.push(("detail", format!("{n} lacks the dependency {missing}")));
-        return Err(Refusal::new(codes::FEATURES, vec![subject], f));
+    let dropped: BTreeSet<&str> = wanted.difference(&have).copied().collect();
+    if let Some(missing) = dropped.first() {
+        let proven = if path {
+            Err("a path package has no index entry".to_string())
+        } else {
+            let sum = sh.model(role).packages[n].checksum.as_deref();
+            never_listed(cx, n, sum, &dropped)
+        };
+        if let Err(why) = proven {
+            let mut f = facts(b, n);
+            f.push(("detail", format!("{n} lacks the dependency {missing}")));
+            f.push(("index", why));
+            return Err(Refusal::new(codes::FEATURES, vec![subject], f));
+        }
     }
     if manifests {
-        proofs.push(cx.proof(F, facts(b, n)));
+        let mut f = facts(b, n);
+        if !dropped.is_empty() {
+            let list: Vec<&str> = dropped.iter().copied().collect();
+            f.push(("never listed", list.join(", ")));
+        }
+        proofs.push(cx.proof(F, f));
     }
     if !manifests {
         return Ok(());
@@ -501,6 +518,28 @@ fn one_sided_move(
         .map_err(|f| from_fail(codes::FEATURES, subject.clone(), &f, facts(b, n)))?;
     proofs.push(cx.proof(C, facts(b, n)));
     Ok(())
+}
+
+/// F's exception (ADR 0024): the index entry of the registry package `id`, as
+/// locked, lists none of the `dropped` crates, so no feature selection can need
+/// them. The reason if the cache does not prove it.
+fn never_listed(
+    cx: &Context<'_>,
+    id: &Id,
+    checksum: Option<&str>,
+    dropped: &BTreeSet<&str>,
+) -> Result<(), String> {
+    let Some(cache) = cx.index else {
+        return Err("the registry index cache is not available".into());
+    };
+    let Some(sum) = checksum else {
+        return Err("it has no checksum to match an index entry against".into());
+    };
+    let Some(path) = index::entry_path(&id.name) else {
+        return Err("the cache file of its name is not pinned".into());
+    };
+    let files = cache.files(&path);
+    index::never_lists(&files, &id.name, &id.version.to_string(), sum, dropped)
 }
 
 /// A package of base that `role`'s side changed while the other side left it

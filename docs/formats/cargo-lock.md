@@ -100,14 +100,26 @@ merged set takes a different version of a crate than at least one input has
 (M1, B1, or the base rules choosing between differing entries of one crate
 name), the chosen entry's set of dependency names must contain the union of the
 dependency names of that crate's entries in base, ours and theirs. If any is
-missing: refuse. F needs no manifest, so it applies in the fallback too. It
-refuses some legitimate bumps that drop a dependency; that cost is accepted.
+missing: refuse, except as follows ([ADR 0024](../adr/0024-accept-a-dropped-dependency-the-index-never-lists.md)).
+In a one-sided version bump of a registry crate, the new version may lack a
+dependency name of the old one only when the new version's index entry (4.5,
+"Registry index cache") has no dependency with that name in any form: optional,
+target-specific, renamed, of any kind or for any feature. Every missing name
+must pass. F refuses when the entry is missing or unreadable, or when it still
+lists the name. The exception does not apply to M1, to a path package, or to a
+package that loses a dependency without a version change. F needs no manifest,
+so it applies in the fallback too. It still refuses some legitimate bumps that
+drop a dependency; that cost is accepted.
 Accept: rand_core 0.6.2 (base), 0.6.3 (ours), 0.6.4 (theirs), all with the same
 dependency names. Refuse: ours has `getrandom` on rand_core 0.6.3 (feature
 enabled), theirs' 0.6.4 has none; this holds with no manifests, with ours not
 bumping rand_core (0.6.2 gaining `getrandom`), and with the feature requested
 through a changed indirect dependent (`wrapper` 1.1.0 on ours newly enabling
-`rand/getrandom`). A manifest-only feature change that the lockfile does not
+`rand/getrandom`).
+Accept: ours bumps fastrand 1.8.0 to 2.0.0, which drops `instant`, and the
+entry of 2.0.0 lists no `instant`. Refuse: the same with an entry that lists
+`instant` (as an optional, say), or with no readable entry.
+A manifest-only feature change that the lockfile does not
 show on one side is caught by M1 condition e where manifests exist, and in the
 fallback by refusing M1 whenever a path package exists.
 
@@ -291,7 +303,7 @@ on `old-crate`: the removal conflicts with a live edge (R5 stays).
 - R12. A source string changes for the same name and version. *Pending acceptance:* [ADR 0023](../adr/0023-accept-a-one-sided-git-source-change.md) (Proposed) would amend R12 to accept such a change of a non-path entry made on one branch only, under its conditions. Until it is accepted, R12 refuses as stated here.
 - R13. The merged lockfile satisfies the merged manifest for every part the rules above do not check (registry crates' requirements on each other, features). Not provable here; it is the job of the benchmark and CI check (section 6).
 - R15. A registry or git id added only by ours and a different registry or git id added only by theirs, and either side's id is a git source, or the `links` proof (4.5) fails: the cache is absent, unreadable or in a format we cannot read exactly; an id has no entry, or its checksum differs from the entry's; a git source id that only one side holds is in the merged set; a path package's `links` cannot be read; or two packages share a `links` value. Examples: ours adds git crate `native-a` to member a and theirs git crate `native-b` to member b, both `links = "sqlite3"` (always refused); ours adds `libgit2-sys` 0.11 and theirs 0.12 (both `links = "git2"`), or ours adds `libsqlite3-sys` and theirs `sqlite3-src` (both `links = "sqlite3"`).
-- Codes of the manifest rules in `lockmerge-cargo` that the list above does not number: `DOWNGRADE` (rule D), `FEATURES` (rules C and F: the merged manifests may select features the taken entry was not resolved with, or the entry lacks a dependency another version has; *pending acceptance:* [ADR 0024](../adr/0024-accept-a-dropped-dependency-the-index-never-lists.md) (Proposed) would let rule F accept a one-sided bump of a registry crate that lacks a dependency the new version's index entry does not list in any form, and until it is accepted the rule applies as stated here) and `REQUIREMENT` (rule B1: a merged path manifest does not admit the version taken). When M1's conditions fail the refusal is R3; when M2's fail, R6.
+- Codes of the manifest rules in `lockmerge-cargo` that the list above does not number: `DOWNGRADE` (rule D), `FEATURES` (rules C and F: the merged manifests may select features the taken entry was not resolved with, or the entry lacks a dependency another version has, other than a one-sided bump of a registry crate whose new version's index entry does not list that dependency in any form ([ADR 0024](../adr/0024-accept-a-dropped-dependency-the-index-never-lists.md))) and `REQUIREMENT` (rule B1: a merged path manifest does not admit the version taken). When M1's conditions fail the refusal is R3; when M2's fail, R6.
 - R14. A manifest is needed by a rule and any of the following holds: the commits are not identifiable (4.5), a manifest is missing on any side, the text merge of a manifest conflicts, a path package in the lockfile cannot be mapped to exactly one manifest with the same name and version, or the manifest uses a form we do not read. Refuse the rule (B1 refuses the merge when a version change needs a manifest) and apply the base rules.
 
 Neighbors that **merge** (each needs its own test): both sides add the same
@@ -408,10 +420,12 @@ manifest, so the manifest rules refuse for that file (R14). Rules that compare
 against what a side was resolved with (M1 e, C) read that side's own manifest
 through `Manifests::side`, which the driver answers from the side's commit.
 
-**Registry index cache (links proof).** The one input besides git objects. Only
-when R15's trigger holds (4.4), the driver reads, read-only and offline, Cargo's
-local registry index cache under `CARGO_HOME` (default `~/.cargo`),
-`registry/index/<registry>/...`, for every registry id in the merged set. It
+**Registry index cache (links proof, dropped dependencies).** The one input
+besides git objects. It is read in two situations: when R15's trigger holds
+(4.4), for every registry id in the merged set; and when a one-sided bump of a
+registry crate drops a dependency name (rule F, 4.2), for the new version. The
+driver reads, read-only and offline, Cargo's local registry index cache under
+`CARGO_HOME` (default `~/.cargo`), `registry/index/<registry>/...`. It
 never fetches, never writes the cache and never runs Cargo. It covers the
 sparse index cache (`.cache/<prefix>/<name>`, a binary file whose header and
 per-version records the code task must verify against real files) and the git
@@ -429,6 +443,12 @@ causes refusals, never a different merge. Tests: cache present and links-free
 (accept); a git id held by both sides (accept, ADR 0020); a git id added by either side (refuse); shared `links` (refuse); checksum mismatch (refuse); cache absent
 (refuse); unknown cache format (refuse).
 
+For rule F, an entry counts in the same way, and the names of its dependencies
+are read ([cargo-registry-index.md](cargo-registry-index.md)). If several
+directories have a matching record, none may list a dropped name. Without such
+a record, or with dependencies that are not read exactly, F refuses
+(`FEATURES`).
+
 **Tools.** Shell out to the `git` executable (`rev-parse`, `cat-file`,
 `ls-tree`, `merge-file`); no git library. Parse with `toml_edit` and `semver`,
 both approved by the owner. Both are, to my knowledge, MIT OR Apache-2.0; the
@@ -441,7 +461,7 @@ is missing on a side, or does not merge cleanly as text (other than the insertio
 4.2 only, for the whole file. M3 and the registry-dependents part of M1
 (conditions b to d, when no path package exists at all, since features can come
 from any member, see condition e) still apply, with D, F and V6, since they need
-no manifest (V6's proof reads the registry index cache; without it, R15 refuses). M2, the path-dependents part of M1 and B1 (for a crate with a path dependent) refuse (R14).
+no manifest (V6's proof reads the registry index cache; without it, R15 refuses. F reads it for a dropped dependency; without it, F refuses). M2, the path-dependents part of M1 and B1 (for a crate with a path dependent) refuse (R14).
 
 ### 4.7 Accept and refuse tests (one pair per rule)
 
@@ -451,7 +471,7 @@ no manifest (V6's proof reads the registry index cache; without it, R15 refuses)
 | M2 | member gets `anyhow` from ours and `tracing` from theirs; merged manifest lists both | merged manifest lists an extra dependency; or requirement not met by the resolved version, or a path target outside its `version` requirement; or manifest unavailable, or its text merge conflicts in any shape but the insertions of M4 |
 | M4 | both sides add a different dependency at the end of one member's `[dependencies]`; the text merge conflicts, both entries are kept, ours first | a hunk that edits a base line; another table; `[dependencies.<name>]`; a key both add or already there; a value over several lines; two hunks where one is an edit |
 | D | neither side changes a feature declaration, one-sided upgrade 0.8.4 to 0.8.5 (with another branch's feature change C refuses even an upgrade, as C(i) says) | one-sided downgrade to 0.8.3 |
-| F | rand_core bumped on both sides, same dependency names | 0.6.4 lacks `getrandom` that ours' 0.6.3 has (also with manifests unavailable; also one-sided; also via a changed dependent) |
+| F | rand_core bumped on both sides, same dependency names; one-sided bump drops a dependency the new version's index entry never lists | 0.6.4 lacks `getrandom` that ours' 0.6.3 has (also with manifests unavailable; also one-sided; also via a changed dependent); the entry of the new version lists the dropped name in any form, is missing or is unreadable |
 | V6 | cache present, both added crates links-free; or only one side adds a crate | shared `links` (`libsqlite3-sys` and `sqlite3-src`); checksum mismatch; cache absent; unknown cache format |
 | C | cross-class upgrade when the other side changed no feature selection | other side enables a feature the new class lacks; direct forwarding (`legacy = ["rand/min_const_gen"]`) and bridge forwarding (`legacy = ["bridge/legacy"]`) with rand 0.8 to 0.9; manifests unavailable |
 | B1 | one-sided serde bump; other side adds a crate to another member | other side pins `=1.0.100` in a manifest only |

@@ -2,8 +2,10 @@
 
 This document pins what the native-links proof (R15, V6 of
 [cargo-lock.md](cargo-lock.md), [ADR 0008](../adr/0008-safe-merge-and-refusal-rules-for-cargo-lock.md)
-decision 15) reads: the entry of one crate version in Cargo's local registry
-index cache. Anything not pinned here is refused, never guessed.
+decision 15) and rule F's dropped dependencies
+([ADR 0024](../adr/0024-accept-a-dropped-dependency-the-index-never-lists.md))
+read: the entry of one crate version in Cargo's local registry index cache.
+Anything not pinned here is refused, never guessed.
 
 Sources, checked on 2026-11-20:
 
@@ -31,13 +33,39 @@ An entry is one JSON object per published version. The fields that matter:
 | `links` | The `links` key of the version's `Cargo.toml`; absent or `null` if none | The value the proof reads |
 | `yanked` | Whether the version is yanked | Ignored. It is the only field the Book says changes after publishing |
 | `v` | The index schema version; absent means 1 | A value other than 1 or 2 is refused (the cache header of section 3 says 2 is the highest this layout covers) |
-| `deps`, `features`, `features2`, `rust_version` | Dependencies and features | Not read |
+| `deps` | The version's dependencies, an array of objects | Read only by rule F (below) |
+| `features`, `features2`, `rust_version` | Features and the minimum Rust version | Not read |
 
 A published version's `links` cannot change: the entry of a version is
 immutable apart from `yanked` (the Book; this is also what ADR 0011 and the
 architecture document rely on). The `cksum` of the entry is the SHA-256 of the
 crate file the lockfile's `checksum` names, so an entry whose name, version and
 `cksum` equal the lockfile's is the entry of that exact package.
+
+### Dependency fields (rule F)
+
+Each element of `deps` is an object. The Book gives it `name`, `req`,
+`features`, `optional`, `default_features`, `target`, `kind`, `registry` and
+`package`; for a renamed dependency `name` is the new name used in the manifest
+and `package` is the name of the crate. lockmerge reads two of these:
+
+| Field | Meaning | Required form |
+| --- | --- | --- |
+| `name` | The dependency's name in the manifest | A non-empty string |
+| `package` | The crate's name, for a renamed dependency | Absent, `null` or a non-empty string |
+
+Every dependency counts, whatever its kind, target or `optional` flag, so a
+feature has no way to need a crate that no element names. A dependency has a
+name if its `name` or its `package` equals it. Names are compared without
+regard to letter case or to `-` against `_`, which can only refuse more. The
+other fields are not read. A `deps` that is absent or not an array, an element
+that is not an object, or a field above in another form makes the dependencies
+of the record unreadable.
+
+Checked against the 9,750 distinct records (name, version, checksum) in the
+index files saved with the benchmark cases: every `deps` was an array, every
+`name` of its 70,514 dependencies a string, and `package` absent or a string.
+`features2` holds features, not dependencies.
 
 ## 2. Where the entry file is (the Book)
 
@@ -122,6 +150,11 @@ passes if exactly one record has that version text, and its parsed `name`,
 `vers` and `cksum` equal the three values. Two records with the same version, a
 lockfile package with no checksum, or a record that does not parse, give no
 match. The result is the record's `links`: a value, or none.
+
+Rule F matches a record the same way. It passes for the dropped dependency names
+only if at least one directory has a matching record, the dependencies of every
+matching record are readable (section 1), and none of them has one of the names.
+A record whose `links` is not in the form of section 3 matches for neither use.
 
 ## 5. Several index directories
 
