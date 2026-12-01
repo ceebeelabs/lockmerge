@@ -61,4 +61,4 @@ change (YYYY-MM-DD).
 | [0021](0021-take-merge-commits-from-merged-pull-request-branches-as-cases.md) | Take merge commits from merged pull request branches as cases (amends ADR 0005 and ADR 0007) | Accepted |
 | [0022](0022-cover-case-trees-with-one-digest-and-count-non-candidate-skips.md) | Cover case trees with one digest and count non-candidate skips (amends ADR 0007) | Accepted |
 | [0023](0023-accept-a-one-sided-git-source-change.md) | Accept a one-sided git source change (amends ADR 0008 decision 7) | Accepted |
-| [0024](0024-accept-a-dropped-dependency-the-index-never-lists.md) | Accept a dropped dependency the index never lists (amends ADR 0008 rule F) | Proposed |
+| [0024](0024-accept-a-dropped-dependency-the-index-never-lists.md) | Accept a dropped dependency the index never lists (amends ADR 0008 rule F) | Accepted |

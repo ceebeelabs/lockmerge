@@ -1,6 +1,6 @@
 # 0024. Accept a dropped dependency the index never lists (amends ADR 0008 rule F)
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-01
 
 ## Context
