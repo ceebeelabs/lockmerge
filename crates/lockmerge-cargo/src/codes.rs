@@ -123,7 +123,7 @@ pub static RULES: &[RuleDef] = &[
     },
     RuleDef {
         id: F,
-        summary: "The new entry of a moved crate keeps every dependency name the old one had.",
+        summary: "The new entry of a moved crate keeps every dependency name the old one had, except one that the new version's registry index entry never lists.",
         notice: None,
         adr: "0008#4",
     },

@@ -1,0 +1,4 @@
+source = "The packages and checksums are a reduction of https://github.com/sharkdp/bat.git merge d295b3a39435ca30f506fece678147c6d02ec1d3 (tests/fixtures/cargo/sharkdp-bat/d295b3a39435); the workspace of members app, cli and tool and its manifests are hand-built. Ours moves fastrand from 1.8.0 to 2.0.0, which drops instant (and with it cfg-if); theirs drops tool's dependency on itoa. The index file is that case's file of fastrand with one synthetic edit: the 2.0.0 record also lists instant as an optional, target-specific dependency."
+path = "Cargo.lock"
+outcome = "refused"
+code = "cargo.FEATURES"

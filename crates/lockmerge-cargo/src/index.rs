@@ -1,9 +1,11 @@
 //! Pure functions over the bytes of Cargo's registry index cache, for the
-//! native-links proof (R15, V6). The layout read here is pinned in
+//! native-links proof (R15, V6) and for a dependency a new version dropped
+//! (rule F, ADR 0024). The layout read here is pinned in
 //! `docs/formats/cargo-registry-index.md`; anything not pinned there is
 //! refused, never guessed. No I/O: `lockmerge-env` reads the files.
 
 use serde_json::Value;
+use std::collections::BTreeSet;
 
 /// The directory of an index directory that holds the cached entry files.
 pub const CACHE_DIR: &str = ".cache";
@@ -126,6 +128,37 @@ impl Record<'_> {
             links,
         })
     }
+
+    /// Every name the record's dependencies go by: the `name` of each and,
+    /// for a renamed one, its `package`. All kinds, optional and
+    /// target-specific ones included. A `deps` that is not read exactly is
+    /// refused as a whole.
+    pub fn dependency_names(&self) -> Result<BTreeSet<String>, EntryError> {
+        let Ok(Value::Object(o)) = serde_json::from_str::<Value>(self.json) else {
+            return bad("the JSON is not an object");
+        };
+        let Some(Value::Array(deps)) = o.get("deps") else {
+            return bad("`deps` is not an array");
+        };
+        let mut names = BTreeSet::new();
+        for dep in deps {
+            let Value::Object(d) = dep else {
+                return bad("a dependency is not an object");
+            };
+            match d.get("name") {
+                Some(Value::String(s)) if !s.is_empty() => names.insert(s.clone()),
+                _ => return bad("the `name` of a dependency is not a non-empty string"),
+            };
+            match d.get("package") {
+                None | Some(Value::Null) => {}
+                Some(Value::String(s)) if !s.is_empty() => {
+                    names.insert(s.clone());
+                }
+                _ => return bad("the `package` of a dependency is not a non-empty string"),
+            }
+        }
+        Ok(names)
+    }
 }
 
 /// What the cache says about one registry package.
@@ -143,29 +176,75 @@ pub enum IndexLookup {
 /// record of that version whose name, `vers` and `cksum` equal the arguments,
 /// and every matching record of every file has the same `links`.
 pub fn lookup(files: &[Vec<u8>], name: &str, version: &str, cksum: &str) -> IndexLookup {
-    let mut found: Vec<Option<String>> = Vec::new();
-    for bytes in files {
-        let Ok(records) = parse_entry(bytes) else {
-            continue;
-        };
-        let mut same: Vec<&Record<'_>> = records.iter().filter(|r| r.version == version).collect();
-        if same.len() != 1 {
-            continue;
-        }
-        let Ok(v) = same.remove(0).summary() else {
-            continue;
-        };
-        if v.name == name && v.vers == version && v.cksum == cksum {
-            found.push(v.links);
-        }
-    }
+    let found: Vec<Option<String>> = matching(files, name, version, cksum)
+        .into_iter()
+        .map(|(_, v)| v.links)
+        .collect();
     match found.split_first() {
-        None => {
-            IndexLookup::Unavailable("no index entry matches name, version and checksum".into())
-        }
+        None => IndexLookup::Unavailable(NO_ENTRY.into()),
         Some((first, rest)) if rest.iter().all(|l| l == first) => IndexLookup::Found {
             links: first.clone(),
         },
         Some(_) => IndexLookup::Unavailable("index directories disagree on `links`".into()),
     }
+}
+
+const NO_ENTRY: &str = "no index entry matches name, version and checksum";
+
+/// The matching record of each file that has one: the file is read exactly,
+/// exactly one of its records has that version, and that record's `name`,
+/// `vers` and `cksum` equal the arguments.
+fn matching<'a>(
+    files: &'a [Vec<u8>],
+    name: &str,
+    version: &str,
+    cksum: &str,
+) -> Vec<(Record<'a>, IndexVersion)> {
+    let one = |bytes: &'a Vec<u8>| {
+        let mut same = parse_entry(bytes).ok()?;
+        same.retain(|r| r.version == version);
+        if same.len() != 1 {
+            return None;
+        }
+        let record = same.remove(0);
+        let v = record.summary().ok()?;
+        (v.name == name && v.vers == version && v.cksum == cksum).then_some((record, v))
+    };
+    files.iter().filter_map(one).collect()
+}
+
+/// A crate name with the differences crates.io does not tell apart removed
+/// (letter case, and `-` against `_`).
+fn folded(name: &str) -> String {
+    name.to_ascii_lowercase().replace('_', "-")
+}
+
+/// Proves that the index entry of `name` `version` lists none of the crates in
+/// `dropped` as a dependency (ADR 0024), or says why that is not proven. An
+/// entry must match as for [`lookup`], every matching record's dependencies
+/// must be read exactly, and none may go by a dropped name. Names are compared
+/// folded, which can only refuse more.
+pub fn never_lists(
+    files: &[Vec<u8>],
+    name: &str,
+    version: &str,
+    cksum: &str,
+    dropped: &BTreeSet<&str>,
+) -> Result<(), String> {
+    let found = matching(files, name, version, cksum);
+    if found.is_empty() {
+        return Err(NO_ENTRY.into());
+    }
+    for (record, _) in found {
+        let listed: BTreeSet<String> = record
+            .dependency_names()
+            .map_err(|e| format!("the index entry is not read: {}", e.0))?
+            .iter()
+            .map(|n| folded(n))
+            .collect();
+        if let Some(d) = dropped.iter().find(|d| listed.contains(&folded(d))) {
+            return Err(format!("the index entry still lists the dependency {d}"));
+        }
+    }
+    Ok(())
 }

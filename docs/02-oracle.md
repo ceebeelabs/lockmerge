@@ -251,14 +251,14 @@ each case in a throwaway repository:
 4. Repeat both runs with the sides swapped: check out `theirs` and merge
    `ours` (the swap check).
 
-The registry index cache that the native-links proof (R15) reads comes only
-from the case. The replay runs every merge with `CARGO_HOME` set to a fresh
-temporary directory whose `registry/index/` holds the case's `index/` files
-(`index/<index directory>/<path>`, the layout of the testkit's fake index), or
-nothing when the case has none; the user's `~/.cargo` and the outer
-`CARGO_HOME` are never read. A case without `index/` therefore refuses R15
-wherever the proof is needed, on every machine. The in-process attribution
-uses the same directory.
+The registry index cache that the native-links proof (R15) and rule F (ADR
+0024) read comes only from the case. The replay runs every merge with
+`CARGO_HOME` set to a fresh temporary directory whose `registry/index/` holds
+the case's `index/` files (`index/<index directory>/<path>`, the layout of the
+testkit's fake index), or nothing when the case has none; the user's `~/.cargo`
+and the outer `CARGO_HOME` are never read. A case without `index/` therefore
+refuses, with R15 or `FEATURES`, wherever an entry is needed, on every machine.
+The in-process attribution uses the same directory.
 
 Real git decides which paths reach a driver, so a lockfile git resolves without
 a content merge never reaches lockmerge, and the harness sees that too.
@@ -583,7 +583,7 @@ or `INDEX.toml` fails the gate, and so does a missing `cargo/` directory.
 File names are neutral (no `Cargo.lock`), so Dependabot, Renovate and Cargo
 ignore them. The real name is `lockfile_path` in `case.toml`.
 
-`index/` holds the registry index cache that R15 reads
+`index/` holds the registry index cache that R15 and rule F read
 (docs/formats/cargo-registry-index.md). For every registry package
 (`registry+` or `sparse+` source) in base, ours or theirs, `extract` reads the
 cache file of its crate from the owner's `CARGO_HOME` (`--cargo-home DIR`, else

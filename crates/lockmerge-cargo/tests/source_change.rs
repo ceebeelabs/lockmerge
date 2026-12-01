@@ -2,8 +2,10 @@
 //! `docs/formats/cargo-lock.md`): each condition with a case it accepts and
 //! the neighboring cases it refuses. All inputs are hand-built.
 
-use lockmerge_core::testkit::FakeManifests;
-use lockmerge_core::{Context, Inputs, ManifestResult, Outcome, Report, Role};
+use lockmerge_cargo::index::never_lists;
+use lockmerge_core::testkit::{FakeIndex, FakeManifests};
+use lockmerge_core::{Context, IndexCache, Inputs, ManifestResult, Outcome, Report, Role};
+use std::collections::BTreeSet;
 
 const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
 const OLD: &str =
@@ -141,6 +143,11 @@ fn manifest(name: &str, deps: &str) -> Vec<u8> {
 impl World {
     /// Merges with the moving branch as `moving_role`.
     fn merge_as(&self, moving_role: Role, manifests: bool) -> Report {
+        self.merge_with(moving_role, manifests, None)
+    }
+
+    /// [`World::merge_as`] with a registry index cache.
+    fn merge_with(&self, moving_role: Role, manifests: bool, index: Option<&FakeIndex>) -> Report {
         let (ours, theirs, own) = if moving_role == Role::Ours {
             (&self.moving, &self.other, [0, 1, 2])
         } else {
@@ -169,9 +176,11 @@ impl World {
             theirs: &theirs,
             path: "Cargo.lock",
         };
-        lockmerge_cargo::format()
-            .merge(&inputs, &Context::new(&fake))
-            .unwrap()
+        let mut cx = Context::new(&fake);
+        if let Some(index) = index {
+            cx = cx.with_index(index);
+        }
+        lockmerge_cargo::format().merge(&inputs, &cx).unwrap()
     }
 }
 
@@ -422,6 +431,39 @@ fn refuses_a_new_entry_that_lacks_a_dependency() {
     w.moving[2].deps = vec![];
     w.moving.remove(3);
     refuses(&w, "FEATURES", "lacks the dependency leaf");
+}
+
+/// Rule F's exception for a dropped dependency (ADR 0024) is for version
+/// bumps: a move to a registry entry that never lists the name is refused.
+#[test]
+fn refuses_a_dropped_dependency_even_if_the_index_entry_never_lists_it() {
+    let mut w = world(OLD, CRATES_IO, MAIN, "foo = \"0.1\"");
+    w.moving[2].deps = vec![];
+    w.moving.remove(3);
+    let text = String::from_utf8(lock(&w.moving)).unwrap();
+    let after = text.split("name = \"foo\"").nth(1).unwrap();
+    let sum = after.split("checksum = \"").nth(1).unwrap();
+    let sum = &sum[..64];
+    let json = format!(r#"{{"name":"foo","vers":"0.1.0","cksum":"{sum}","deps":[]}}"#);
+    let file = format!("\x03\x02\0\0\0etag: \"x\"\00.1.0\0{json}\0");
+    let index = FakeIndex::new().with("index", ".cache/3/f/foo", file.as_bytes());
+    // The entry itself proves that `leaf` is never listed.
+    let dropped = BTreeSet::from(["leaf"]);
+    let files = index.files(".cache/3/f/foo");
+    assert_eq!(never_lists(&files, "foo", "0.1.0", sum, &dropped), Ok(()));
+    for role in [Role::Ours, Role::Theirs] {
+        let report = w.merge_with(role, true, Some(&index));
+        let Outcome::Refused(r) = &report.outcome else {
+            panic!("merged: {:?}", report.applied);
+        };
+        assert_eq!(r.code.to_string(), "cargo.FEATURES", "{r:?}");
+        assert!(
+            r.facts
+                .iter()
+                .any(|(_, v)| v.contains("lacks the dependency leaf")),
+            "{r:?}"
+        );
+    }
 }
 
 #[test]

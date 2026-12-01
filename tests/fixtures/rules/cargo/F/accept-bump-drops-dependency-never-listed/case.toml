@@ -1,0 +1,4 @@
+source = "The packages and checksums are a reduction of https://github.com/sharkdp/bat.git merge d295b3a39435ca30f506fece678147c6d02ec1d3 (tests/fixtures/cargo/sharkdp-bat/d295b3a39435); the workspace of members app, cli and tool and its manifests are hand-built. Ours moves fastrand from 1.8.0 to 2.0.0, which drops instant (and with it cfg-if); theirs drops tool's dependency on itoa. The index file is that case's index/index.crates.io-1949cf8c6b5b557f file of fastrand, byte for byte: the 2.0.0 record lists no instant."
+path = "Cargo.lock"
+outcome = "merged"
+applied = ["cargo.E1", "cargo.D", "cargo.F", "cargo.B1", "cargo.C", "cargo.C", "core.B2", "core.B4", "core.B1", "core.B4", "core.B3", "core.B4", "core.B4", "core.B2", "cargo.V2", "cargo.V3", "cargo.V4", "cargo.V5"]

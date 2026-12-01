@@ -11,5 +11,7 @@ min_rate_of = 64
 max_unverified = 0
 # The regression ratchet (ADR 0017): git-clean-correct cases lockmerge refuses.
 # It may only go down. Measured: 24 of 32 git-clean-correct cases are refused;
-# the v1 release check needs at most 5% of git-clean-correct cases.
-max_regressions = 24
+# the v1 release check needs at most 5% of git-clean-correct cases. Lowered to
+# 23 with rule F as amended by ADR 0024 (#115); 10 of 98 reachable cases then
+# resolve correctly.
+max_regressions = 23
