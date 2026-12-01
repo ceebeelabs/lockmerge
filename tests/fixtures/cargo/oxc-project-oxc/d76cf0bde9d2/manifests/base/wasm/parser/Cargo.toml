@@ -1,0 +1,29 @@
+[package]
+name                   = "oxc_parser_wasm"
+version                = "0.0.1"
+publish                = false
+authors.workspace      = true
+description.workspace  = true
+edition.workspace      = true
+homepage.workspace     = true
+keywords.workspace     = true
+license.workspace      = true
+repository.workspace   = true
+rust-version.workspace = true
+categories.workspace   = true
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+test       = false
+doctest    = false
+
+[dependencies]
+oxc = { workspace = true, features = ["serde", "wasm"] }
+serde        = { workspace = true, features = ["derive"] }
+
+wasm-bindgen       = { workspace = true }
+serde-wasm-bindgen = { workspace = true }
+tsify              = { workspace = true }

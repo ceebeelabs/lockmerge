@@ -1,0 +1,21 @@
+repository = "https://github.com/sharkdp/fd.git"
+license = "MIT OR Apache-2.0"
+merge_commit = "8500c3193d83fe6e88b52e7b8649a49fdaa6997c"
+parents = ["3782278f029bd919cf72feaa9d063e64375e3d52", "cd8ec44abf0a61d3686609ad6e705b3f5efa8181"]
+base_commit = "0984ed91eacb0823d192a22e37e1f1b427c189c4"
+lockfile_path = "Cargo.lock"
+ours_is = "parent1"
+kind = "re-resolved"
+foreign_ids_count = 3
+foreign_ids = ["clap 4.0.18 (registry+https://github.com/rust-lang/crates.io-index)", "clap_complete 4.0.3 (registry+https://github.com/rust-lang/crates.io-index)", "clap_derive 4.0.18 (registry+https://github.com/rust-lang/crates.io-index)"]
+extractor_version = "0.0.0"
+extracted_on = "2026-11-30"
+index_tree_sha256 = "81714ed120dd05df8dfd898b9bda8ac0ab79bd331cf132fee26796ba48d8f1d8"
+manifests_tree_sha256 = "47336dfb66a6a666b18103ab98b76fc23afe3d8cb0a46578c7c8c65d1178f425"
+index_originals_sha256 = "ddcb22a591b46c117f91b9d0426a00a4f20e904c7c0c14302e15cb647cef4e65"
+
+[sha256]
+"base" = "43a6e16f9a9473eb50289df90272cc62fcdf798a2af626adf25fa131f60388a6"
+"ours" = "817c7014da085dd73a4bf3d5d049181266a5eb7bf44e2be2ad334f4a360fdf54"
+"theirs" = "8cde382d734ba51ba78de561d576c72f7616f5e51fbf2194c0a07a7722035689"
+"expected" = "e7db6c44f424a612d928b98437a4e4d93d7fd66741364009df97d3e62b5cb622"

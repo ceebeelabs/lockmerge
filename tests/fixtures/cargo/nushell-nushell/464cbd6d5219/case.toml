@@ -1,0 +1,23 @@
+repository = "https://github.com/nushell/nushell.git"
+license = "MIT"
+merge_commit = "464cbd6d521984a83fc36bd935192fa85bbf42b7"
+parents = ["1e6af9ebd618e5f81985952d388cbbedd4b38657", "7003b007d50906f2661b55592ca982d9740467a1"]
+base_commit = "2f4480141428f70611e1c0f149929e4ce5b4a8f2"
+lockfile_path = "Cargo.lock"
+origin = "pr-branch"
+pull_request = 13430
+ours_is = "parent1"
+kind = "re-resolved"
+foreign_ids_count = 56
+foreign_ids = ["adler2 2.0.0 (registry+https://github.com/rust-lang/crates.io-index)", "arrayvec 0.7.6 (registry+https://github.com/rust-lang/crates.io-index)", "assert_cmd 2.0.16 (registry+https://github.com/rust-lang/crates.io-index)", "bytemuck 1.17.0 (registry+https://github.com/rust-lang/crates.io-index)", "bytemuck_derive 1.7.1 (registry+https://github.com/rust-lang/crates.io-index)", "cc 1.1.14 (registry+https://github.com/rust-lang/crates.io-index)", "clap 4.5.16 (registry+https://github.com/rust-lang/crates.io-index)", "clap_builder 4.5.15 (registry+https://github.com/rust-lang/crates.io-index)", "core-foundation-sys 0.8.7 (registry+https://github.com/rust-lang/crates.io-index)", "cpufeatures 0.2.13 (registry+https://github.com/rust-lang/crates.io-index)"]
+extractor_version = "0.0.0"
+extracted_on = "2026-11-30"
+index_tree_sha256 = "7d7667c98affed8e8df2f3c4b4641d310484ab6e160c2e765839bb5714b050f1"
+manifests_tree_sha256 = "af91e04cb497ad5feb94d252679862556545446e663888e3895e467edf88d6be"
+index_originals_sha256 = "99ec0f5964510e1a532b9c98cff7a66fafe7d75b970c3a3d0f3623cb36854773"
+
+[sha256]
+"base" = "9b9448232e95190f8004b0fcaa7495b24789628fd46e3ad6769a2cad4c4ed7f8"
+"ours" = "e20ab15583438495efb872acefa91410af375fedf526de3745938af3f25d1437"
+"theirs" = "1ed248a4fb137725bd7800929cac194543dc7b635115f969de6710c5fe1c8a55"
+"expected" = "bd4b5a168e504bfa7061a03690a6ef13775f538134e52dcef1c2f18ef1593dd2"

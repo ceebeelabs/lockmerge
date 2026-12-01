@@ -1,0 +1,25 @@
+[package]
+name                   = "oxc_allocator"
+version                = "0.8.0"
+authors.workspace      = true
+description.workspace  = true
+edition.workspace      = true
+homepage.workspace     = true
+keywords.workspace     = true
+license.workspace      = true
+repository.workspace   = true
+rust-version.workspace = true
+categories.workspace   = true
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+bumpalo = { workspace = true, features = ["collections"] }
+serde   = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

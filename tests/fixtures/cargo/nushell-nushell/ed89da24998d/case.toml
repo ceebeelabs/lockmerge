@@ -1,0 +1,23 @@
+repository = "https://github.com/nushell/nushell.git"
+license = "MIT"
+merge_commit = "ed89da24998d7df994d7da084029d0f711ee6f4d"
+parents = ["f2dac5776c1d1ad20bd5b4d3775287f32953f99c", "79c7b20cfdf3eed2dd6beeb684911d6b87d1eae9"]
+base_commit = "e6e6b730f360512c6d4fe6b87911b46c7989b7e5"
+lockfile_path = "Cargo.lock"
+origin = "pr-branch"
+pull_request = 4176
+ours_is = "parent1"
+kind = "re-resolved"
+foreign_ids_count = 99
+foreign_ids = ["addr2line 0.17.0 (registry+https://github.com/rust-lang/crates.io-index)", "ahash 0.7.6 (registry+https://github.com/rust-lang/crates.io-index)", "anyhow 1.0.51 (registry+https://github.com/rust-lang/crates.io-index)", "backtrace 0.3.63 (registry+https://github.com/rust-lang/crates.io-index)", "bstr 0.2.17 (registry+https://github.com/rust-lang/crates.io-index)", "bumpalo 3.8.0 (registry+https://github.com/rust-lang/crates.io-index)", "byte-unit 4.0.13 (registry+https://github.com/rust-lang/crates.io-index)", "cc 1.0.72 (registry+https://github.com/rust-lang/crates.io-index)", "clipboard-win 4.2.2 (registry+https://github.com/rust-lang/crates.io-index)", "core-foundation 0.9.2 (registry+https://github.com/rust-lang/crates.io-index)"]
+extractor_version = "0.0.0"
+extracted_on = "2026-11-30"
+index_tree_sha256 = "6633dd418e891607196528e4df4aea08d920ee2f3bf5fadae428deaaa3ef5938"
+manifests_tree_sha256 = "6a88cc9b2fc8bbdb1b932118d71acb16d69eaaf0ebc555407bfb4b1a6da2748f"
+index_originals_sha256 = "f9ab424f049b72cb49a12f93af8fc90be60b8cd8fe8cd49e95fbf6bfafead5f2"
+
+[sha256]
+"base" = "76ffd4f837ad34082a1aa2424f2441803075298e8546034a9c84d4344c3a63d4"
+"ours" = "3a3d5d2bb2ed979c6c9fe202e34ce65f4361d039d6c940f47cb018d323511614"
+"theirs" = "22bd962791a3d22874aef9c4a3d7e03f2d471576fb42ee8ef6499485c49c95e6"
+"expected" = "c1d3f2724f6835427664aa9cecc46eaa0dcbfb39efda50478439dfcb38ad1fdc"

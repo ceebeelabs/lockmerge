@@ -1,0 +1,23 @@
+repository = "https://github.com/astral-sh/ruff.git"
+license = "MIT"
+merge_commit = "237f6877eb884cc16759befbb376408b23c2373c"
+parents = ["c17c9e18a89b98841d537dce45bc476337c68a54", "debd909b2c35d3cd732305509c948369a68915aa"]
+base_commit = "4ded155dc05a3b12acb480d3a281bc9c0eabacb6"
+lockfile_path = "Cargo.lock"
+origin = "pr-branch"
+pull_request = 1279
+ours_is = "parent1"
+kind = "re-resolved"
+foreign_ids_count = 34
+foreign_ids = ["anyhow 1.0.68 (registry+https://github.com/rust-lang/crates.io-index)", "bstr 1.1.0 (registry+https://github.com/rust-lang/crates.io-index)", "cc 1.0.78 (registry+https://github.com/rust-lang/crates.io-index)", "clap 4.0.32 (registry+https://github.com/rust-lang/crates.io-index)", "clap_complete 4.0.7 (registry+https://github.com/rust-lang/crates.io-index)", "cxx 1.0.85 (registry+https://github.com/rust-lang/crates.io-index)", "cxx-build 1.0.85 (registry+https://github.com/rust-lang/crates.io-index)", "cxxbridge-flags 1.0.85 (registry+https://github.com/rust-lang/crates.io-index)", "cxxbridge-macro 1.0.85 (registry+https://github.com/rust-lang/crates.io-index)", "filetime 0.2.19 (registry+https://github.com/rust-lang/crates.io-index)"]
+extractor_version = "0.0.0"
+extracted_on = "2026-11-30"
+index_tree_sha256 = "5dc580f534c6e61831a30c79231bd26ce9b9b4fdac8df480c79f644eae0207ad"
+manifests_tree_sha256 = "22143e4a9cf4ae981403e60ef1a546e23b339b08012ff3d382ed44ea31356bf5"
+index_originals_sha256 = "67736676ea7c1e266f7738efa1f11ba8eb7b8a5f37a45a9205a8fd7715fe2262"
+
+[sha256]
+"base" = "a65c02961f3bd7accd6960ce89c84a3b98b17d9f489517ef27cd747f7356fd94"
+"ours" = "bbc427c9d8bfc81c9cfdc4439f53c8add449beb2d6f728ab0db7cea6e43515d4"
+"theirs" = "cda5cfd913d0bd7ecd113a6fe9dfe27fb8ffc68b705d41993f8bd65a2b5d920e"
+"expected" = "772ad6a9d294a45f90af515b565163b0e92e56e4134eb48628e14cac3d0a1c18"

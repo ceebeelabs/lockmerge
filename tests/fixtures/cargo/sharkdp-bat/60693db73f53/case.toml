@@ -9,16 +9,13 @@ kind = "reachable"
 foreign_ids_count = 0
 foreign_ids = []
 extractor_version = "0.0.0"
-extracted_on = "2026-11-21"
+extracted_on = "2026-11-30"
+index_tree_sha256 = "ccc3330176193b4c70ca407fc872eea51d685a2fe4f00354e800fce280fda87a"
+manifests_tree_sha256 = "a9d2260475bdb81c9db7c3427d41394c33a8ce319a7032c49b90e450bc4795bd"
+index_originals_sha256 = "889c26e3337dcc1381bf24ef1bbb682c11e80c9252ae64cc5603849f12dfde53"
 
 [sha256]
 "base" = "ea7cb6fc295ca49ce7a7a759b04ca1ffd48c1f61d8d01679070bf5cc24c2b205"
 "ours" = "1cf1d33d4de451d559e8422d39f5c88feac23fd19db798ce5eed26f461080c1e"
 "theirs" = "fb7f69166015d03d489b0d9dc0dd15534ebb44b6c1a5de37f5a3452d644e74f0"
 "expected" = "1e57ead04779b403310b7da2a5045027b2aac6a590895c675e9314932c8379ba"
-"manifests/base/Cargo.toml" = "87f7360e53a13170cc7790a51152858ada9e7e7225f4ba7195a60094bd2c52e2"
-"manifests/base/tests/syntax-tests/source/TOML/Cargo.toml" = "144783e5d4ada600fe89f4e3bfbc14bf1ee2961a2b5135103040f3519751018d"
-"manifests/ours/Cargo.toml" = "b1bc32054e178042694627a6072b3c7609af7ef9526b94c90f48546eace5b739"
-"manifests/ours/tests/syntax-tests/source/TOML/Cargo.toml" = "144783e5d4ada600fe89f4e3bfbc14bf1ee2961a2b5135103040f3519751018d"
-"manifests/theirs/Cargo.toml" = "fdb6495190808cb078d90b196424cbe362b0e198fd7a6a058b418743e9a1ffad"
-"manifests/theirs/tests/syntax-tests/source/TOML/Cargo.toml" = "144783e5d4ada600fe89f4e3bfbc14bf1ee2961a2b5135103040f3519751018d"

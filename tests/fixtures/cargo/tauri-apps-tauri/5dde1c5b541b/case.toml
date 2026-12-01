@@ -1,0 +1,23 @@
+repository = "https://github.com/tauri-apps/tauri.git"
+license = "MIT OR Apache-2.0"
+merge_commit = "5dde1c5b541b17a19033ed7a5184375d32e8af6f"
+parents = ["1da20851f7dbb9a481132241fc085f92ad93b15e", "94e9d476ef506b1b8c09f55b81620c7839f98086"]
+base_commit = "ffa33cd28aa1053c0016c89a8b5bacb12d76a28a"
+lockfile_path = "Cargo.lock"
+origin = "pr-branch"
+pull_request = 10924
+ours_is = "parent1"
+kind = "reachable"
+foreign_ids_count = 0
+foreign_ids = []
+extractor_version = "0.0.0"
+extracted_on = "2026-11-30"
+index_tree_sha256 = "55e97281e4129131dfcb11f0eb6a61507088ab96788cd33434bc0a36154e8029"
+manifests_tree_sha256 = "3dbab26a36c77eddc8bdf6e31581a4443bf0d3743bd7e5d69038c1b5be52b6e4"
+index_originals_sha256 = "f202e79f0048a36a6868c109422d259e1e51b987dcb70303f085d14329d0feff"
+
+[sha256]
+"base" = "083a52b509d175c52f1c30b00309005e93559a4b2c2fd1164321979d845570a9"
+"ours" = "61adfcc7b8453d2ad9a383c3d77938a9618a6f81ec23fa0aeba35a98c5d3e029"
+"theirs" = "470e8a9aff70b61cafab52aa0de20416e4b034e585a8fc73114ec5ad1ee61834"
+"expected" = "8776605b2ce8353fdc37ac1dc9ea8090d5896566ff338d11c97a2a49a09964c5"

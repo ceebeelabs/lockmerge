@@ -1,0 +1,21 @@
+repository = "https://github.com/lapce/lapce.git"
+license = "Apache-2.0"
+merge_commit = "155a1dea9a966bb765f7801282b769b7f6d85fd6"
+parents = ["a46fb40e8b9aabf7dcf2ea593ea68e3e025892b6", "c0b20a74cf20b12ed721071e584e12d8533317a6"]
+base_commit = "a10a071148014d37229f348e6f6e0ac98f4c2088"
+lockfile_path = "Cargo.lock"
+ours_is = "parent1"
+kind = "reachable"
+foreign_ids_count = 0
+foreign_ids = []
+extractor_version = "0.0.0"
+extracted_on = "2026-11-30"
+index_tree_sha256 = "1ddad47c3bd5672b21f624ce8ef90f7af99d6b8360d67744fe37d8ffc31387b9"
+manifests_tree_sha256 = "2e1896e266c11ac2a8e82fe92aff2c89624d1ba19e49d9f254abade227b8ff79"
+index_originals_sha256 = "19d722bdb98bd9e74f8dd1a503df5a4a44c74f73222c87f9d094db315b68782f"
+
+[sha256]
+"base" = "aa1dc945549e43febc443499a04e1ae8413f7ae2a8fc2fe26aa203dfbd5ef516"
+"ours" = "b3c4e5aaed8137c4042f09818c95ce5145a5ef904ec2f7bcb38529b2838cb0b1"
+"theirs" = "a9f3c40a23135e5b930bca821fcf7977e6298a4b1bf931dbf968f8b18a3319e1"
+"expected" = "0d1401930b355ae979400f6e3c863517838cff37fe51c868cc5dba8751ff7f6a"

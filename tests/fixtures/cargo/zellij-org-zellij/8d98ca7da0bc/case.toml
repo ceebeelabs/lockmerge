@@ -1,0 +1,21 @@
+repository = "https://github.com/zellij-org/zellij.git"
+license = "MIT"
+merge_commit = "8d98ca7da0bc278a832e4e7de23ff63a84deb529"
+parents = ["b2139f4f3472b0cae18a106479e8a1ef92f7115e", "80e1f2927007347d540107b2aa8de7ffac7751b5"]
+base_commit = "313ac9f41474222133b344c1c0d8827b4dc2fa50"
+lockfile_path = "Cargo.lock"
+ours_is = "parent1"
+kind = "reachable"
+foreign_ids_count = 0
+foreign_ids = []
+extractor_version = "0.0.0"
+extracted_on = "2026-11-30"
+index_tree_sha256 = "1055be89ba8ce7fe0a1cf92933d63a6e3b8d3ad10bd3456bcac2061a80370b87"
+manifests_tree_sha256 = "433eefa151284718c08639bc63c0a498c94454eb2500ce84708759efd171a975"
+index_originals_sha256 = "882f389220793d5665bb0b0095bd139e23a4f303a213fd76a1860c6a06efe483"
+
+[sha256]
+"base" = "05466dda927b26eb3b65263aa68b39c68c73970b0378e6571b5b0383dcbfb044"
+"ours" = "796673678a341933008ae13d0fcb80073e48bea282ae07851aa11a373ebaa453"
+"theirs" = "8d24d9520ff89bff2a89f04e876d4a32fa97ffa3c206e88caf3c70186fce3cbd"
+"expected" = "863c1407203bad34ea6684a2b6f895270272ffdda67336b62948d52a5956c980"

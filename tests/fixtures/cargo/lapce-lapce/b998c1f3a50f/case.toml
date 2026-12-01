@@ -1,0 +1,21 @@
+repository = "https://github.com/lapce/lapce.git"
+license = "Apache-2.0"
+merge_commit = "b998c1f3a50fcb3198c801c4c8643f857c9684bf"
+parents = ["0c92aecfbb3abe51d43b695ea81527ce0583c91e", "7b981773b20762e0211ce77c51004afba7c48e32"]
+base_commit = "b12677287784e3fb1e192d781451a8bd3b30760f"
+lockfile_path = "Cargo.lock"
+ours_is = "parent1"
+kind = "re-resolved"
+foreign_ids_count = 47
+foreign_ids = ["anyhow 1.0.65 (registry+https://github.com/rust-lang/crates.io-index)", "cap-fs-ext 0.25.3 (registry+https://github.com/rust-lang/crates.io-index)", "cap-primitives 0.25.3 (registry+https://github.com/rust-lang/crates.io-index)", "cap-rand 0.25.3 (registry+https://github.com/rust-lang/crates.io-index)", "cap-std 0.25.3 (registry+https://github.com/rust-lang/crates.io-index)", "cap-time-ext 0.25.3 (registry+https://github.com/rust-lang/crates.io-index)", "clap 3.2.22 (registry+https://github.com/rust-lang/crates.io-index)", "env_logger 0.9.1 (registry+https://github.com/rust-lang/crates.io-index)", "exr 1.5.1 (registry+https://github.com/rust-lang/crates.io-index)", "iana-time-zone 0.1.49 (registry+https://github.com/rust-lang/crates.io-index)"]
+extractor_version = "0.0.0"
+extracted_on = "2026-11-30"
+index_tree_sha256 = "881a07e18b7611778895fe0180944c7db87a69fceb18c50c5b796bb317a68809"
+manifests_tree_sha256 = "70ea624c6aa3fad38f5950795642da707ef9fc5c2bcadd0016382d904a717e74"
+index_originals_sha256 = "ade97f20cc4bb7cab98236ac613d3a81ecade6b18ae2621dafd812c51ebfd426"
+
+[sha256]
+"base" = "1acde2e4fcedf56f6b96561cde763bb69c83f3eabecdde70bf712499f237d0b7"
+"ours" = "8dbff584a7d78a0d5cc3f9bedde3fdc7881624ee188322b17c0fb9d7174ec4c5"
+"theirs" = "eb063367428fc4c0b4fbea1c384640bd40a1df2090c9e4c66db08e6d81607ad7"
+"expected" = "aeebb453985d57c4001f7574c062f60b1c0d9b6c2f3b7e676a1c12aeaf1d5c41"

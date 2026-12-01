@@ -1,0 +1,23 @@
+repository = "https://github.com/nushell/nushell.git"
+license = "MIT"
+merge_commit = "75ccacbc0c8338b4ed423f32908d8d0d5908489d"
+parents = ["e4c9d9386278efb82126421ef0749e9e2cd5b767", "0011f4df566750f983f4db4379c531aad65d4b63"]
+base_commit = "8a9cc33aacf978d95617f79252025a7204d0109d"
+lockfile_path = "Cargo.lock"
+origin = "pr-branch"
+pull_request = 4992
+ours_is = "parent1"
+kind = "re-resolved"
+foreign_ids_count = 33
+foreign_ids = ["async-stream 0.3.3 (registry+https://github.com/rust-lang/crates.io-index)", "async-stream-impl 0.3.3 (registry+https://github.com/rust-lang/crates.io-index)", "async-trait 0.1.53 (registry+https://github.com/rust-lang/crates.io-index)", "capnp 0.14.6 (registry+https://github.com/rust-lang/crates.io-index)", "cpufeatures 0.2.2 (registry+https://github.com/rust-lang/crates.io-index)", "crossbeam-channel 0.5.4 (registry+https://github.com/rust-lang/crates.io-index)", "crossbeam-epoch 0.9.8 (registry+https://github.com/rust-lang/crates.io-index)", "crossbeam-utils 0.8.8 (registry+https://github.com/rust-lang/crates.io-index)", "crossterm 0.23.1 (registry+https://github.com/rust-lang/crates.io-index)", "ctor 0.1.22 (registry+https://github.com/rust-lang/crates.io-index)"]
+extractor_version = "0.0.0"
+extracted_on = "2026-11-30"
+index_tree_sha256 = "c81938bb3db451d966ef5754496eb1aa4debd66cc842dcc5745836f730bd6e3f"
+manifests_tree_sha256 = "eadaacf7dc4bec63eb4e03fc686091481bdd557224744b76f8af2ca2f0035161"
+index_originals_sha256 = "cb4197ec1df05949ae512a9c2709d43efea806994aba81b22c0f3844c558d67f"
+
+[sha256]
+"base" = "94464d5fbe1494a3394c8c4f6b3eee76d94e263fe71177a254aef2cc8e3e8b8c"
+"ours" = "68d564deb0b647c9b088299554d7f2dd6cb3e943219a33deecb25f9707e8296c"
+"theirs" = "537ad4668293963600737455fd1b6b994e1197f7bc326f482bf55c3dee4a8213"
+"expected" = "84908a4005ebb3dd3b410440b00bb457f8f8fd29d6ccac415840c1c847f57ee3"

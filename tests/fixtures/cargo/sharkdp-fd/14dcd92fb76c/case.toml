@@ -9,13 +9,13 @@ kind = "reachable"
 foreign_ids_count = 0
 foreign_ids = []
 extractor_version = "0.0.0"
-extracted_on = "2026-11-21"
+extracted_on = "2026-11-30"
+index_tree_sha256 = "1a4430033bba9499b7ded93eb61fda401f28ef57e0b58c1eacf456bad9e234eb"
+manifests_tree_sha256 = "e5a60f951cc26b3d506cb2e14bedfc1f9a2df78354f8339c50f4b7efb4b15ef6"
+index_originals_sha256 = "10d38c35d5a8df49f7b3045151ffc3029e560b3f95fc8b155da6b3dd94009873"
 
 [sha256]
 "base" = "2127d1e8b88f244303e8b8d73364726ae7280c1cc5fab113568170e06f9d454e"
 "ours" = "713895c8d2ab1cddbb8ac72089155dfe1d56520a31bf7415a3c7f5ef36c5794c"
 "theirs" = "92a8f1911123646cc140835596c2aa759e6e2b049abcb6c6b7307dd50330f681"
 "expected" = "180d52c3e78f8cb4fa7861c1b593de0e4f5604623571401a0425f9c1aa6d9b4a"
-"manifests/base/Cargo.toml" = "f0e4563f30e1d19d4655d413fb09e15861c3a997c0b028c86d0fb9f8226f8123"
-"manifests/ours/Cargo.toml" = "e990d95dcee8a6f362f344970e5c00c70f27a1a3998c6bb32e4290cd35ce3b57"
-"manifests/theirs/Cargo.toml" = "f0e4563f30e1d19d4655d413fb09e15861c3a997c0b028c86d0fb9f8226f8123"

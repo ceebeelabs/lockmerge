@@ -8,19 +8,21 @@ use toml_edit::DocumentMut;
 
 /// Raw bytes of committed fixtures per corpus. This settles #24: the first
 /// estimate of docs/02-oracle.md section 6.4 was about 198 MB for the three
-/// planned corpora against a 100 MB budget. The budgets below add up to
-/// 100 MB, and the per-repository caps and `max_file_bytes` of the corpora
-/// follow from them. A corpus over its budget fails `check`.
+/// planned corpora against a 100 MB budget. The owner raised the real Cargo
+/// budget to 100 MB for #39 (its 113 cases take about 92 MB, mostly lockfiles
+/// and registry index files), so the budgets below add up to 150 MB. The
+/// per-repository caps and `max_file_bytes` of the corpora follow from them.
+/// A corpus over its budget fails `check`.
 pub const MEGABYTE: u64 = 1_000_000;
 pub const BUDGETS: [(&str, u64); 4] = [
-    ("cargo", 50 * MEGABYTE),
+    ("cargo", 100 * MEGABYTE),
     ("cargo-agent", 15 * MEGABYTE),
     ("uv", 35 * MEGABYTE),
     // pnpm has no oracle and no budget yet; its corpus needs the owner to
     // set one (and to revisit the others).
     ("pnpm", 0),
 ];
-pub const TOTAL_BUDGET: u64 = 100 * MEGABYTE;
+pub const TOTAL_BUDGET: u64 = 150 * MEGABYTE;
 
 pub fn budget_of(ecosystem: &str) -> u64 {
     BUDGETS

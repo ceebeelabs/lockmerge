@@ -1,0 +1,23 @@
+repository = "https://github.com/nushell/nushell.git"
+license = "MIT"
+merge_commit = "6d7b120fb9c36cb9f9e89ba8bb4c040da8b35d4c"
+parents = ["86a2e3e2decd37fd243b63a8f60e73f6a46e2da2", "544c46e0e469166eb31dd54f06b5d2048d74c2ad"]
+base_commit = "9547c106d3d38149dad19914ea344498d8322f55"
+lockfile_path = "Cargo.lock"
+origin = "pr-branch"
+pull_request = 9404
+ours_is = "parent1"
+kind = "re-resolved"
+foreign_ids_count = 38
+foreign_ids = ["async-trait 0.1.71 (registry+https://github.com/rust-lang/crates.io-index)", "bstr 1.6.0 (registry+https://github.com/rust-lang/crates.io-index)", "clap 4.3.11 (registry+https://github.com/rust-lang/crates.io-index)", "clap_builder 4.3.11 (registry+https://github.com/rust-lang/crates.io-index)", "colored 2.0.4 (registry+https://github.com/rust-lang/crates.io-index)", "cpufeatures 0.2.9 (registry+https://github.com/rust-lang/crates.io-index)", "dtoa 1.0.8 (registry+https://github.com/rust-lang/crates.io-index)", "enum_dispatch 0.3.12 (registry+https://github.com/rust-lang/crates.io-index)", "erased-serde 0.3.27 (registry+https://github.com/rust-lang/crates.io-index)", "hermit-abi 0.3.2 (registry+https://github.com/rust-lang/crates.io-index)"]
+extractor_version = "0.0.0"
+extracted_on = "2026-11-30"
+index_tree_sha256 = "0033d35830f4c3e841e64dedb3eb5fb196d388e390186adb5bfa0ecfb3753e93"
+manifests_tree_sha256 = "ffe825a7a3af9f4780637e0cb4f9039f903e297de28d648c03eb299d377d407d"
+index_originals_sha256 = "c92d754523694fc227f79c126741d250c224c22960c05c2e9479a20bf3f46f5a"
+
+[sha256]
+"base" = "5db1b5d046a5ee163a8bbb46e5a188c19ebeb2e4499abc5064e312e494f908a1"
+"ours" = "c78030955c6de9f08fa683559d620a69b54cec757eaf9705896721e7d146abeb"
+"theirs" = "ef8f16d2beeb981eecaafb6051b53fb8d8399584583ede0a480148e10f532b8b"
+"expected" = "f400dfc14b4c83bf7368efdab23d5033d57e1b595e300a49c003a062bbd6e578"
