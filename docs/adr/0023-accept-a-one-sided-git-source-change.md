@@ -1,6 +1,6 @@
 # 0023. Accept a one-sided git source change (amends ADR 0008 decision 7)
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-01
 
 ## Context
