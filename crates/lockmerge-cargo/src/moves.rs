@@ -296,18 +296,41 @@ fn is_group(sh: &Shared, key: &CrateKey<'_>) -> bool {
 pub fn moves(sh: &Shared, cx: &Context<'_>, proofs: &mut Vec<Proof>) -> Result<(), Refusal> {
     // Whatever refuses without reading a manifest refuses first, on either
     // branch, so that the reason does not depend on which branch is ours.
-    check(sh, cx, &mut Vec::new(), false, &mut Sink(None))?;
-    check(sh, cx, proofs, true, &mut Sink(None))
+    check(
+        sh,
+        cx,
+        &mut Vec::new(),
+        false,
+        &mut Sink {
+            list: None,
+            cut_short: false,
+        },
+    )?;
+    check(
+        sh,
+        cx,
+        proofs,
+        true,
+        &mut Sink {
+            list: None,
+            cut_short: false,
+        },
+    )
 }
 
 /// Where [`check`] puts a refusal: nowhere, which makes it stop at the first
 /// (the merge), or a list, which lets it go on to the next (the diagnosis).
-struct Sink<'a>(Option<&'a mut Vec<Refusal>>);
+struct Sink<'a> {
+    list: Option<&'a mut Vec<Refusal>>,
+    /// Set when a move refused: its later checks (D, F, B1, C) did not run,
+    /// so other refusals of that move may be hidden.
+    cut_short: bool,
+}
 
 impl Sink<'_> {
     /// `Err` stops the check, so a merge ends here; a diagnosis records it.
     fn fail(&mut self, r: Refusal) -> Result<(), Refusal> {
-        match &mut self.0 {
+        match &mut self.list {
             Some(list) => {
                 list.push(r);
                 Ok(())
@@ -319,31 +342,41 @@ impl Sink<'_> {
     fn take(&mut self, r: Result<(), Refusal>) -> Result<(), Refusal> {
         r.or_else(|e| self.fail(e))
     }
+
+    /// Like [`Sink::take`] for a move, whose checks stop at their first
+    /// refusal: the checks after it are not run.
+    fn take_move(&mut self, r: Result<(), Refusal>) -> Result<(), Refusal> {
+        self.cut_short |= r.is_err();
+        self.take(r)
+    }
 }
 
 /// Every refusal of [`moves`], for the diagnosis: the checks that need no
 /// manifest first, then all of them, without repeating a refusal. A change
 /// that refused is still counted as explained, so that it is not reported a
 /// second time as an unexplained dependency change.
-pub fn moves_all(sh: &Shared, cx: &Context<'_>) -> Vec<Refusal> {
+///
+/// The second value is true when a move refused before its later checks ran,
+/// so that its list may be incomplete.
+pub fn moves_all(sh: &Shared, cx: &Context<'_>) -> (Vec<Refusal>, bool) {
     let mut found: Vec<Refusal> = Vec::new();
+    let mut cut_short = false;
     for manifests in [false, true] {
         let mut pass = Vec::new();
         // A sink never returns an error.
-        let _ = check(
-            sh,
-            cx,
-            &mut Vec::new(),
-            manifests,
-            &mut Sink(Some(&mut pass)),
-        );
+        let mut sink = Sink {
+            list: Some(&mut pass),
+            cut_short: false,
+        };
+        let _ = check(sh, cx, &mut Vec::new(), manifests, &mut sink);
+        cut_short |= sink.cut_short;
         for r in pass {
             if !found.contains(&r) {
                 found.push(r);
             }
         }
     }
-    found
+    (found, cut_short)
 }
 
 /// One pass over both branches. Without `manifests` it skips the steps that
@@ -364,7 +397,7 @@ fn check(
         let (vs, vj) = (ids_by_crate(side), ids_by_crate(other));
         let mut explained: Vec<(&Id, &Id)> = Vec::new();
         for m in source_moves.iter().filter(|m| m.role == role) {
-            sink.take(source_move(sh, cx, proofs, manifests, m))?;
+            sink.take_move(source_move(sh, cx, proofs, manifests, m))?;
             explained.push((&m.from, &m.to));
         }
         for (key, before) in &vb {
@@ -393,7 +426,7 @@ fn check(
                 ))?;
                 continue;
             }
-            sink.take(one_sided_move(
+            sink.take_move(one_sided_move(
                 sh, cx, proofs, manifests, role, &removed, &added,
             ))?;
             explained.push((removed[0], added[0]));

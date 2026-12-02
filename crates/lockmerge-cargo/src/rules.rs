@@ -97,7 +97,13 @@ pub fn diagnose(models: [&Lock; 3], sh: &Shared, cx: &Context<'_>) -> EnvelopeDi
     let groups_ok = groups.is_empty();
     d.refusals.extend(groups);
     if sources_ok && groups_ok {
-        d.refusals.extend(moves::moves_all(sh, cx));
+        let (found, cut_short) = moves::moves_all(sh, cx);
+        d.refusals.extend(found);
+        if cut_short {
+            d.not_run.push(
+                "the checks after the first refusal of a one-sided move (D, F, B1, C)".to_string(),
+            );
+        }
     } else {
         d.not_run
             .push("the one-sided change checks (D, F, B1, C)".to_string());
