@@ -25,9 +25,9 @@ mod report;
 pub mod testkit;
 
 pub use format::{
-    Conflict, Context, Findings, Format, IndexCache, Inputs, ManifestResult, Manifests, Pipeline,
-    Removal, Role, Verdict, Why,
+    Conflict, Context, EnvelopeDiagnosis, Findings, Format, IndexCache, Inputs, ManifestResult,
+    Manifests, Pipeline, Removal, Role, Verdict, Why,
 };
 pub use ids::{CodeDef, FormatId, ReasonCode, RuleDef};
 pub use proof::{Draft, Proof, Sealed};
-pub use report::{Applied, Clean, Error, How, Outcome, Refusal, Report, Side};
+pub use report::{Applied, Clean, Diagnosis, Error, How, Outcome, Refusal, Report, Side};

@@ -8,7 +8,9 @@ use crate::moves;
 use crate::parse::role_name;
 use crate::shared::{ROLES, Shared};
 use crate::sources;
-use lockmerge_core::{Context, Draft, Findings, IndexCache, Proof, Refusal, Role};
+use lockmerge_core::{
+    Context, Draft, EnvelopeDiagnosis, Findings, IndexCache, Proof, Refusal, Role,
+};
 use semver::Version;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,6 +29,21 @@ pub(crate) fn refusal(
 /// sort order of ties (V5).
 pub fn envelope(models: [&Lock; 3], sh: &Shared, cx: &Context<'_>) -> Result<Vec<Proof>, Refusal> {
     let version = models[0].version;
+    versions(&models)?;
+    checksums(&models)?;
+    sources::check(sh)?;
+    prereleases(&models)?;
+    let mut proofs = vec![cx.proof(E1, vec![("version", version.to_string())])];
+    moves::groups(sh, cx)?;
+    moves::moves(sh, cx, &mut proofs)?;
+    different_additions(&models, sh, cx)?;
+    tie_order(&models, sh)?;
+    Ok(proofs)
+}
+
+/// R1: the three inputs have one version.
+fn versions(models: &[&Lock; 3]) -> Result<(), Refusal> {
+    let version = models[0].version;
     if let Some(i) = (1..3).find(|&i| models[i].version != version) {
         return Err(refusal(
             codes::R1,
@@ -40,15 +57,73 @@ pub fn envelope(models: [&Lock; 3], sh: &Shared, cx: &Context<'_>) -> Result<Vec
             ],
         ));
     }
-    checksums(&models)?;
-    sources::check(sh)?;
-    prereleases(&models)?;
-    let mut proofs = vec![cx.proof(E1, vec![("version", version.to_string())])];
-    moves::groups(sh, cx)?;
-    moves::moves(sh, cx, &mut proofs)?;
-    different_additions(&models, sh, cx)?;
-    tie_order(&models, sh)?;
-    Ok(proofs)
+    Ok(())
+}
+
+/// The checks of [`envelope`] for the diagnosis only (it never produces a
+/// merge): the same checks in the same order, each recording its refusals
+/// instead of stopping. What a check needs from an earlier one is respected:
+/// after a version refusal nothing else is meaningful (the writer is chosen by
+/// the version), the one-sided changes need the source moves and the groups,
+/// the added-crate proof needs the groups, the tie order needs the source
+/// moves, and the per-key decisions need the groups. Each check that is
+/// skipped is named in `not_run`.
+pub fn diagnose(models: [&Lock; 3], sh: &Shared, cx: &Context<'_>) -> EnvelopeDiagnosis {
+    let mut d = EnvelopeDiagnosis {
+        refusals: Vec::new(),
+        not_run: Vec::new(),
+        keys_ready: false,
+    };
+    if let Err(r) = versions(&models) {
+        d.refusals.push(r);
+        d.not_run.extend(
+            [
+                "the checksum, source, prerelease and group checks (R2, R12, R11, R3)",
+                "the one-sided change checks (D, F, B1, C)",
+                "the added-crate check (R15)",
+                "the tie order (UNWRITABLE)",
+                "the conflict decisions",
+            ]
+            .map(String::from),
+        );
+        return d;
+    }
+    d.refusals.extend(checksums(&models).err());
+    let sources = sources::check_all(sh);
+    let sources_ok = sources.is_empty();
+    d.refusals.extend(sources);
+    d.refusals.extend(prereleases(&models).err());
+    let groups = moves::groups_all(sh, cx);
+    let groups_ok = groups.is_empty();
+    d.refusals.extend(groups);
+    if sources_ok && groups_ok {
+        let (found, cut_short) = moves::moves_all(sh, cx);
+        d.refusals.extend(found);
+        if cut_short {
+            d.not_run.push(
+                "the checks after the first refusal of a one-sided move (D, F, B1, C)".to_string(),
+            );
+        }
+    } else {
+        d.not_run
+            .push("the one-sided change checks (D, F, B1, C)".to_string());
+    }
+    if groups_ok {
+        d.refusals
+            .extend(different_additions(&models, sh, cx).err());
+    } else {
+        d.not_run.push("the added-crate check (R15)".to_string());
+    }
+    if sources_ok {
+        d.refusals.extend(tie_order(&models, sh).err());
+    } else {
+        d.not_run.push("the tie order (UNWRITABLE)".to_string());
+    }
+    d.keys_ready = groups_ok;
+    if !groups_ok {
+        d.not_run.push("the conflict decisions".to_string());
+    }
+    d
 }
 
 /// R2: an id that appears in several inputs has one checksum.

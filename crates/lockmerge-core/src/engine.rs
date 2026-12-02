@@ -1,8 +1,8 @@
 //! The three-way engine. Every accepted byte goes through [`run`].
 
 use crate::{
-    Applied, Clean, CodeDef, Conflict, Context, Draft, Error, FormatId, How, Inputs, Outcome,
-    Pipeline, Proof, ReasonCode, Refusal, Report, Role, RuleDef, Side, Verdict,
+    Applied, Clean, CodeDef, Conflict, Context, Diagnosis, Draft, Error, FormatId, How, Inputs,
+    Outcome, Pipeline, Proof, ReasonCode, Refusal, Report, Role, RuleDef, Side, Verdict,
 };
 use std::collections::BTreeSet;
 
@@ -202,6 +202,117 @@ pub fn run<P: Pipeline>(p: &P, inputs: &Inputs<'_>, cx: &Context<'_>) -> Result<
 
     let bytes = p.serialize(&draft.seal(), ms);
     Ok(run.report(Outcome::Clean(Clean::new(bytes, How::Merged))))
+}
+
+/// The `not_run` entry of a diagnosis for the whole-set checks. They run on
+/// the merged draft, so they are not run once anything else refused, exactly
+/// as in [`run`]. The benchmark reports it apart from the other entries.
+pub const WHOLE_SET: &str = "the whole-set checks";
+
+/// Every refusal the run would get, for the benchmark's diagnosis only. It
+/// takes the same steps as [`run`] in the same order but does not stop at the
+/// first refusal of the envelope, and it never serializes. A step that needs
+/// the result of one that refused is not run and is named in `not_run`: the
+/// per-key decisions when the format says they are not ready, and the
+/// whole-set checks whenever an earlier step refused, as in [`run`].
+pub fn diagnose<P: Pipeline>(
+    p: &P,
+    inputs: &Inputs<'_>,
+    cx: &Context<'_>,
+) -> Result<Diagnosis, Error> {
+    let format = Pipeline::id(p);
+    check_registry(format, Pipeline::rules(p), Pipeline::codes(p))?;
+    let run = Run::new(p, format);
+    let mut out = Diagnosis::default();
+    if unchanged(inputs).is_some() {
+        return Ok(out);
+    }
+    let mut models = Vec::new();
+    for (role, bytes) in [
+        (Role::Base, inputs.base),
+        (Role::Ours, inputs.ours),
+        (Role::Theirs, inputs.theirs),
+    ] {
+        match p.parse(role, bytes) {
+            Ok(m) => models.push(m),
+            Err(r) => {
+                run.check_code(&r)?;
+                out.refusals.push(r);
+            }
+        }
+    }
+    let [Some(base_m), Some(ours_m), Some(theirs_m)] = take3(models) else {
+        out.not_run = ["the envelope checks", "the conflict decisions", WHOLE_SET]
+            .map(String::from)
+            .to_vec();
+        return Ok(out);
+    };
+    let ms = [&base_m, &ours_m, &theirs_m];
+
+    let env = p.diagnose_envelope(ms, cx);
+    for r in &env.refusals {
+        run.check_code(r)?;
+    }
+    out.refusals.extend(env.refusals);
+    out.not_run.extend(env.not_run);
+    let mut draft: Draft<P::Key, P::Unit> = Draft::new();
+    if env.keys_ready {
+        let (bu, ou, tu) = (p.units(&base_m), p.units(&ours_m), p.units(&theirs_m));
+        let keys: BTreeSet<&P::Key> = bu.keys().chain(ou.keys()).chain(tu.keys()).collect();
+        for key in keys {
+            let (b, o, t) = (bu.get(key), ou.get(key), tu.get(key));
+            match base_rule(b, o, t) {
+                Some((rule, keep)) => {
+                    if let Some(unit) = keep {
+                        draft.insert(key.clone(), unit.clone(), Proof::new(rule, Vec::new()));
+                    }
+                }
+                None => {
+                    let conflict = Conflict {
+                        key,
+                        base: b,
+                        ours: o,
+                        theirs: t,
+                    };
+                    match p.decide(&conflict, cx) {
+                        Verdict::Accept(unit, proof) => {
+                            run.check_proof(&proof)?;
+                            draft.insert(key.clone(), unit, proof);
+                        }
+                        Verdict::Refuse(r) => {
+                            run.check_code(&r)?;
+                            if run.is_fatal(&r.code) {
+                                out.refusals.push(r);
+                            } else {
+                                out.refusals.push(unproven(key, b, o, t));
+                            }
+                        }
+                        Verdict::NotApplicable => out.refusals.push(unproven(key, b, o, t)),
+                    }
+                }
+            }
+        }
+    }
+    if !out.refusals.is_empty() {
+        out.not_run.push(WHOLE_SET.to_string());
+        return Ok(out);
+    }
+    for removal in p.prune(&draft, cx) {
+        run.check_proof(&removal.proof)?;
+        if !draft.remove(&removal.key) {
+            return Err(Error::BadRemoval {
+                format,
+                key: removal.key.to_string(),
+            });
+        }
+    }
+    for r in p.validate(&draft, cx).refusals {
+        run.check_code(&r)?;
+        if run.is_fatal(&r.code) {
+            out.refusals.push(r);
+        }
+    }
+    Ok(out)
 }
 
 struct Run<'a, P: Pipeline> {

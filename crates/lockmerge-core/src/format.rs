@@ -1,4 +1,6 @@
-use crate::{CodeDef, Draft, Error, FormatId, Proof, Refusal, Report, RuleDef, Sealed, engine};
+use crate::{
+    CodeDef, Diagnosis, Draft, Error, FormatId, Proof, Refusal, Report, RuleDef, Sealed, engine,
+};
 use std::collections::BTreeMap;
 use std::fmt::Display;
 
@@ -143,6 +145,31 @@ pub trait Format: Sync {
     /// Merges three inputs. A refusal is an `Ok` report; `Err` is an internal
     /// error (exit 255).
     fn merge(&self, inputs: &Inputs<'_>, cx: &Context<'_>) -> Result<Report, Error>;
+
+    /// Every refusal the merge would get, for the benchmark's diagnosis only.
+    /// It never produces merged bytes and no verdict comes from it. The
+    /// default reports what [`Format::merge`] refused with, which is the
+    /// first refusal and any the engine collected after it.
+    fn diagnose(&self, inputs: &Inputs<'_>, cx: &Context<'_>) -> Result<Diagnosis, Error> {
+        let report = self.merge(inputs, cx)?;
+        let mut d = Diagnosis::default();
+        if let crate::Outcome::Refused(primary) = report.outcome {
+            d.refusals.push(primary);
+            d.refusals.extend(report.also_refused);
+        }
+        Ok(d)
+    }
+}
+
+/// What a format's diagnosis of the envelope found.
+#[derive(Debug)]
+pub struct EnvelopeDiagnosis {
+    /// Every fatal refusal of the checks that ran, in the order found.
+    pub refusals: Vec<Refusal>,
+    /// The envelope checks that could not run for want of an earlier result.
+    pub not_run: Vec<String>,
+    /// Whether the per-key decisions can still run meaningfully.
+    pub keys_ready: bool,
 }
 
 /// The typed contract a format implements. A blanket impl provides [`Format`]
@@ -171,6 +198,24 @@ pub trait Pipeline {
     /// Checks what must agree across the three inputs (version, unknown
     /// keys). The proofs are recorded as applied.
     fn envelope(&self, models: [&Self::Model; 3], cx: &Context<'_>) -> Result<Vec<Proof>, Refusal>;
+
+    /// The checks of [`Pipeline::envelope`] for diagnosis only: collect every
+    /// refusal where continuing is well defined and name the checks that
+    /// could not run. The default stops at the one refusal of `envelope`.
+    fn diagnose_envelope(&self, models: [&Self::Model; 3], cx: &Context<'_>) -> EnvelopeDiagnosis {
+        match self.envelope(models, cx) {
+            Ok(_) => EnvelopeDiagnosis {
+                refusals: Vec::new(),
+                not_run: Vec::new(),
+                keys_ready: true,
+            },
+            Err(r) => EnvelopeDiagnosis {
+                refusals: vec![r],
+                not_run: vec!["the conflict decisions".to_string()],
+                keys_ready: false,
+            },
+        }
+    }
 
     fn units(&self, model: &Self::Model) -> BTreeMap<Self::Key, Self::Unit>;
 
@@ -222,5 +267,8 @@ impl<P: Pipeline + Sync> Format for P {
     }
     fn merge(&self, inputs: &Inputs<'_>, cx: &Context<'_>) -> Result<Report, Error> {
         engine::run(self, inputs, cx)
+    }
+    fn diagnose(&self, inputs: &Inputs<'_>, cx: &Context<'_>) -> Result<Diagnosis, Error> {
+        engine::diagnose(self, inputs, cx)
     }
 }

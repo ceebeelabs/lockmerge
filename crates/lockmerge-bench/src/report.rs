@@ -1,10 +1,12 @@
 //! Printing the metrics (docs/02-oracle.md section 5). The rate and its lower
 //! bound are always printed side by side.
 
+use crate::attribution::Diagnosed;
 use crate::check::{CheckOutcome, EcoReport};
 use crate::classify::{Class, GitOutcome};
+use crate::metrics::CaseResult;
 use lockmerge_core::Format;
-use lockmerge_core::engine::{CORE_CODES, CORE_RULES};
+use lockmerge_core::engine::{CORE_CODES, CORE_RULES, WHOLE_SET};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
@@ -206,6 +208,8 @@ fn eco_section(out: &mut String, e: &EcoReport, formats: &[&dyn Format]) {
         }
     }
 
+    diagnosis_section(out, e);
+
     let notable: Vec<_> = e
         .results
         .iter()
@@ -216,6 +220,118 @@ fn eco_section(out: &mut String, e: &EcoReport, formats: &[&dyn Format]) {
         for r in notable {
             let _ = writeln!(out, "    {} {}: {}", r.id, r.class.name(), r.detail);
         }
+    }
+}
+
+/// A code without its format prefix: `cargo.R14` is `R14`.
+fn short(code: &str) -> &str {
+    code.split_once('.').map_or(code, |(_, c)| c)
+}
+
+/// One group of refused cases for the diagnosis: those that refused with
+/// every code in their set.
+struct Blocked<'a> {
+    id: &'a str,
+    /// The distinct codes, sorted.
+    set: Vec<&'a str>,
+    diagnosed: &'a Diagnosed,
+}
+
+fn blocked<'a>(results: &'a [CaseResult], regression: bool) -> Vec<Blocked<'a>> {
+    results
+        .iter()
+        .filter(|r| {
+            r.class == Class::Refused
+                && r.git
+                    == if regression {
+                        GitOutcome::CleanCorrect
+                    } else {
+                        GitOutcome::Conflict
+                    }
+        })
+        .filter_map(|r| {
+            let d = r.attribution.as_ref()?.diagnosis.as_ref()?;
+            let mut set: Vec<&str> = d.refusals.iter().map(|(c, _)| short(c)).collect();
+            set.sort_unstable();
+            set.dedup();
+            (!set.is_empty()).then_some(Blocked {
+                id: &r.id,
+                set,
+                diagnosed: d,
+            })
+        })
+        .collect()
+}
+
+/// The diagnosis of every refused case: all of its refusals, how many cases
+/// each exact set of codes blocks, how many each code blocks alone (those
+/// resolve if only that rule is relaxed) and how many have checks not run.
+/// Nothing here feeds a metric, a baseline or the gate.
+fn diagnosis_section(out: &mut String, e: &EcoReport) {
+    for (regression, label) in [
+        (false, "reachable refused conflicts"),
+        (true, "git-clean regressions"),
+    ] {
+        let cases = blocked(&e.results, regression);
+        if cases.is_empty() {
+            continue;
+        }
+        let _ = writeln!(
+            out,
+            "  Diagnosis of {label} ({} cases; every refusal each would get, not only the first; diagnosis only, no metric or gate uses it):",
+            cases.len()
+        );
+        for c in &cases {
+            let _ = writeln!(out, "    {} [{label}]:", c.id);
+            for (code, detail) in &c.diagnosed.refusals {
+                let _ = writeln!(out, "      {}: {detail}", short(code));
+            }
+            for n in c.diagnosed.not_run.iter().filter(|n| *n != WHOLE_SET) {
+                let _ = writeln!(out, "      not run: {n}");
+            }
+        }
+        let mut sets: BTreeMap<String, usize> = BTreeMap::new();
+        // Per code: cases whose observed set is only that code, split into
+        // complete diagnoses and incomplete ones (checks not run).
+        let mut alone: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+        for c in &cases {
+            *sets.entry(format!("{{{}}}", c.set.join(", "))).or_default() += 1;
+            for code in &c.set {
+                alone.entry(code).or_default();
+            }
+            if let [code] = c.set.as_slice() {
+                let e = alone.entry(code).or_default();
+                if c.diagnosed.not_run.iter().any(|n| n != WHOLE_SET) {
+                    e.1 += 1;
+                } else {
+                    e.0 += 1;
+                }
+            }
+        }
+        let mut sets: Vec<_> = sets.into_iter().collect();
+        sets.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        let _ = writeln!(out, "    {label} by the exact set of observed codes:");
+        for (set, n) in sets {
+            let _ = writeln!(out, "      {set:<28} {n}");
+        }
+        let _ = writeln!(
+            out,
+            "    {label} with one observed code, per code (potential sole blockers: relaxing the rule may not resolve the case; the whole-set checks run only when nothing else refuses; \"incomplete\" means other checks were not run and may hide more blockers):"
+        );
+        for (code, (complete, incomplete)) in alone {
+            let _ = writeln!(
+                out,
+                "      {code:<28} {complete} complete, {incomplete} incomplete"
+            );
+        }
+        let not_run = cases
+            .iter()
+            .filter(|c| c.diagnosed.not_run.iter().any(|n| n != WHOLE_SET))
+            .count();
+        let _ = writeln!(
+            out,
+            "    {label} with checks not run (their lists may be incomplete): {not_run} (the whole-set checks run only when nothing else refuses, so they are not counted)"
+        );
     }
 }
 
@@ -283,6 +399,7 @@ mod tests {
                 refusal_detail: Some(detail.into()),
                 downgrades: vec![],
                 merged: None,
+                diagnosis: None,
             }),
             waived: false,
             pr_branch: false,
@@ -308,6 +425,181 @@ mod tests {
             out.contains("    c: z [detail: the manifest differs]"),
             "{out}"
         );
+    }
+
+    fn diagnosed(
+        id: &str,
+        git: GitOutcome,
+        refusals: &[(&str, &str)],
+        not_run: &[&str],
+    ) -> crate::metrics::CaseResult {
+        use crate::attribution::Attribution;
+        crate::metrics::CaseResult {
+            id: id.into(),
+            kind: crate::classify::Kind::Reachable,
+            git,
+            class: Class::Refused,
+            detail: String::new(),
+            millis: 1,
+            exact: false,
+            attribution: Some(Attribution {
+                format: "toy".into(),
+                applied: vec![],
+                refusal: Some(refusals[0].0.into()),
+                refusal_detail: None,
+                downgrades: vec![],
+                merged: None,
+                diagnosis: Some(Diagnosed {
+                    refusals: refusals
+                        .iter()
+                        .map(|(c, d)| (c.to_string(), d.to_string()))
+                        .collect(),
+                    not_run: not_run.iter().map(|n| n.to_string()).collect(),
+                }),
+            }),
+            waived: false,
+            pr_branch: false,
+        }
+    }
+
+    fn section(results: Vec<crate::metrics::CaseResult>) -> String {
+        let e = EcoReport {
+            name: "toy".into(),
+            metrics: crate::metrics::compute(&results),
+            baseline: None,
+            results,
+            size: crate::case::TreeSize::default(),
+        };
+        let mut out = String::new();
+        diagnosis_section(&mut out, &e);
+        out
+    }
+
+    #[test]
+    fn the_diagnosis_lists_every_refusal_and_counts_sets_and_sole_blockers() {
+        let c = GitOutcome::Conflict;
+        let out = section(vec![
+            diagnosed("a", c, &[("toy.R14", "x [d: one]")], &[]),
+            diagnosed("b", c, &[("toy.R14", "y [d: two]")], &["decisions"]),
+            diagnosed(
+                "c",
+                c,
+                &[("toy.R14", "z"), ("toy.FEATURES", "w"), ("toy.R14", "v")],
+                &[engine_whole_set()],
+            ),
+            diagnosed("d", c, &[("toy.FEATURES", "u")], &[]),
+            diagnosed("e", GitOutcome::CleanCorrect, &[("toy.R15", "t")], &[]),
+        ]);
+        // Every refusal of a case, in the order found, duplicates kept.
+        assert!(
+            out.contains(
+                "      R14: z
+      FEATURES: w
+      R14: v
+"
+            ),
+            "{out}"
+        );
+        // The exact sets.
+        assert!(out.contains("{R14}                        2"), "{out}");
+        assert!(out.contains("{FEATURES, R14}              1"), "{out}");
+        assert!(out.contains("{FEATURES}                   1"), "{out}");
+        // Alone: R14 blocks a and b alone, FEATURES only d.
+        assert!(
+            out.contains(
+                "      R14                          1 complete, 1 incomplete
+"
+            ),
+            "{out}"
+        );
+        assert!(
+            out.contains(
+                "      FEATURES                     1 complete, 0 incomplete
+"
+            ),
+            "{out}"
+        );
+        // One case has a check not run; the whole-set entry is not counted.
+        assert!(out.contains("(their lists may be incomplete): 1 "), "{out}");
+        assert!(
+            out.contains(
+                "      not run: decisions
+"
+            ),
+            "{out}"
+        );
+        // The regression is its own labeled group, not mixed into the first.
+        assert!(
+            out.contains("Diagnosis of git-clean regressions (1 cases"),
+            "{out}"
+        );
+        assert!(
+            out.contains("Diagnosis of reachable refused conflicts (4 cases"),
+            "{out}"
+        );
+        assert!(
+            out.contains(
+                "    e [git-clean regressions]:
+      R15: t
+"
+            ),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn a_sole_observed_code_with_checks_not_run_is_flagged_incomplete() {
+        // Only R1 was observed, and the later checks did not run: relaxing
+        // R1 is not claimed to resolve the case.
+        let out = section(vec![diagnosed(
+            "a",
+            GitOutcome::Conflict,
+            &[("toy.R1", "v")],
+            &["the conflict decisions"],
+        )]);
+        assert!(
+            out.contains("      R1                           0 complete, 1 incomplete\n"),
+            "{out}"
+        );
+        assert!(out.contains("potential sole blockers"), "{out}");
+        assert!(!out.contains("resolved if only"), "{out}");
+    }
+
+    #[test]
+    fn a_git_clean_wrong_refusal_is_not_a_reachable_refused_conflict() {
+        let out = section(vec![diagnosed(
+            "a",
+            GitOutcome::CleanWrong,
+            &[("toy.R1", "v")],
+            &[],
+        )]);
+        assert_eq!(out, "");
+    }
+
+    fn engine_whole_set() -> &'static str {
+        WHOLE_SET
+    }
+
+    #[test]
+    fn the_diagnosis_leaves_the_metrics_alone_and_skips_resolved_cases() {
+        let with = vec![diagnosed(
+            "a",
+            GitOutcome::Conflict,
+            &[("toy.R14", "x")],
+            &[],
+        )];
+        let mut without = with.clone();
+        without[0].attribution.as_mut().unwrap().diagnosis = None;
+        let (m1, m2) = (
+            crate::metrics::compute(&with),
+            crate::metrics::compute(&without),
+        );
+        assert_eq!(format!("{m1:?}"), format!("{m2:?}"));
+        // No diagnosis: nothing printed. A resolved case is never listed.
+        assert_eq!(section(without), "");
+        let mut resolved = with;
+        resolved[0].class = Class::ResolvedCorrect;
+        assert_eq!(section(resolved), "");
     }
 
     #[test]

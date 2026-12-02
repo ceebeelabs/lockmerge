@@ -53,6 +53,16 @@ fn show(set: &BTreeSet<&Option<String>>) -> String {
 /// set in another is refused unless it is a one-sided move whose conditions on
 /// the lockfiles hold; those moves are kept for the later rules.
 pub fn check(sh: &Shared) -> Result<(), Refusal> {
+    match check_all(sh).into_iter().next() {
+        Some(r) => Err(r),
+        None => Ok(()),
+    }
+}
+
+/// Every R12 refusal, in the order [`check`] meets them. The moves are
+/// recorded only when there is none.
+pub fn check_all(sh: &Shared) -> Vec<Refusal> {
+    let mut refusals = Vec::new();
     let per: Vec<_> = sh.models.iter().map(sources_by_version).collect();
     let mut moves: Vec<SourceMove> = Vec::new();
     for (a, b) in [(0, 1), (0, 2), (1, 2)] {
@@ -72,7 +82,7 @@ pub fn check(sh: &Shared) -> Result<(), Refusal> {
                             (role_name(ROLES[b]), show(sb)),
                         ];
                         facts.extend(why.map(|w| ("detail", w)));
-                        return Err(Refusal::new(
+                        refusals.push(Refusal::new(
                             codes::R12,
                             vec![format!("{} {}", key.0, key.1)],
                             facts,
@@ -82,8 +92,10 @@ pub fn check(sh: &Shared) -> Result<(), Refusal> {
             }
         }
     }
-    sh.source_moves.replace(moves);
-    Ok(())
+    if refusals.is_empty() {
+        sh.source_moves.replace(moves);
+    }
+    refusals
 }
 
 /// The one-sided move of `key`, or why it is none. `Err(None)` when it is not

@@ -105,6 +105,19 @@ pub struct Report {
     pub also_refused: Vec<Refusal>,
 }
 
+/// Every refusal one case would get, for the benchmark's diagnosis only. It
+/// never carries merged bytes and is not a verdict: [`Report`] is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Diagnosis {
+    /// Every fatal refusal found, in the order found. Empty when the merge
+    /// would not refuse.
+    pub refusals: Vec<Refusal>,
+    /// The checks that could not run because an earlier one's result was
+    /// missing, so that the list above may be incomplete. Empty when every
+    /// check ran.
+    pub not_run: Vec<String>,
+}
+
 /// A failure that is neither a refusal nor "unavailable": a broken format
 /// registration or proof. The CLI exits 255 and leaves the file alone.
 #[derive(Clone, Debug, PartialEq, Eq)]

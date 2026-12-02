@@ -28,6 +28,9 @@
 //!   drops a dependency, and accepts it only if the new version's entry never
 //!   lists it (ADR 0024); otherwise it refuses with `FEATURES`.
 //!
+//! [`Format::diagnose`] lists every refusal a case would get instead of the
+//! first, for the benchmark only; it never produces a merged lockfile.
+//!
 //! Unchanged inputs are returned byte for byte by the engine (`core.S1`)
 //! before any parsing.
 
@@ -51,8 +54,9 @@ pub use codes::{CARGO, CODES, RULES};
 pub use model::{Id, Lock, Package};
 
 use lockmerge_core::{
-    CodeDef, Conflict, Context, Draft, Error, Findings, Format, FormatId, Inputs, Pipeline, Proof,
-    Refusal, Removal, Report, Role, RuleDef, Sealed, Verdict, engine,
+    CodeDef, Conflict, Context, Diagnosis, Draft, EnvelopeDiagnosis, Error, Findings, Format,
+    FormatId, Inputs, Pipeline, Proof, Refusal, Removal, Report, Role, RuleDef, Sealed, Verdict,
+    engine,
 };
 use shared::Shared;
 use std::cell::OnceCell;
@@ -87,6 +91,10 @@ impl Format for CargoFormat {
 
     fn merge(&self, inputs: &Inputs<'_>, cx: &Context<'_>) -> Result<Report, Error> {
         engine::run(&Run::new(inputs.path), inputs, cx)
+    }
+
+    fn diagnose(&self, inputs: &Inputs<'_>, cx: &Context<'_>) -> Result<Diagnosis, Error> {
+        engine::diagnose(&Run::new(inputs.path), inputs, cx)
     }
 }
 
@@ -141,6 +149,11 @@ impl Pipeline for Run {
     fn envelope(&self, models: [&Lock; 3], cx: &Context<'_>) -> Result<Vec<Proof>, Refusal> {
         let sh = self.shared.get_or_init(|| Shared::new(models, &self.path));
         rules::envelope(models, sh, cx)
+    }
+
+    fn diagnose_envelope(&self, models: [&Lock; 3], cx: &Context<'_>) -> EnvelopeDiagnosis {
+        let sh = self.shared.get_or_init(|| Shared::new(models, &self.path));
+        rules::diagnose(models, sh, cx)
     }
 
     fn units(&self, model: &Lock) -> BTreeMap<Id, Package> {
