@@ -129,6 +129,15 @@ fn path_requirement(sh: &Shared, cx: &Context<'_>, package: &Id, new: &Id) -> Re
 
 /// R3 or a group for every crate both sides bumped to different versions.
 pub fn groups(sh: &Shared, cx: &Context<'_>) -> Result<(), Refusal> {
+    match groups_all(sh, cx).into_iter().next() {
+        Some(r) => Err(r),
+        None => Ok(()),
+    }
+}
+
+/// Every R3 refusal, in the order [`groups`] meets them.
+pub fn groups_all(sh: &Shared, cx: &Context<'_>) -> Vec<Refusal> {
+    let mut refusals = Vec::new();
     let [base, ours, theirs] = &sh.models;
     let (vb, vo, vt) = (
         versions_by_crate(base),
@@ -153,7 +162,7 @@ pub fn groups(sh: &Shared, cx: &Context<'_>) -> Result<(), Refusal> {
         match group_for(sh, cx, key) {
             Ok(g) => sh.groups.borrow_mut().push(g),
             Err(fail) => {
-                return Err(refusal(
+                refusals.push(refusal(
                     codes::R3,
                     crate_label(key),
                     vec![
@@ -165,7 +174,7 @@ pub fn groups(sh: &Shared, cx: &Context<'_>) -> Result<(), Refusal> {
             }
         }
     }
-    Ok(())
+    refusals
 }
 
 fn crate_ids<'a>(m: &'a crate::model::Lock, key: &CrateKey<'_>) -> Vec<&'a Id> {
@@ -287,8 +296,54 @@ fn is_group(sh: &Shared, key: &CrateKey<'_>) -> bool {
 pub fn moves(sh: &Shared, cx: &Context<'_>, proofs: &mut Vec<Proof>) -> Result<(), Refusal> {
     // Whatever refuses without reading a manifest refuses first, on either
     // branch, so that the reason does not depend on which branch is ours.
-    check(sh, cx, &mut Vec::new(), false)?;
-    check(sh, cx, proofs, true)
+    check(sh, cx, &mut Vec::new(), false, &mut Sink(None))?;
+    check(sh, cx, proofs, true, &mut Sink(None))
+}
+
+/// Where [`check`] puts a refusal: nowhere, which makes it stop at the first
+/// (the merge), or a list, which lets it go on to the next (the diagnosis).
+struct Sink<'a>(Option<&'a mut Vec<Refusal>>);
+
+impl Sink<'_> {
+    /// `Err` stops the check, so a merge ends here; a diagnosis records it.
+    fn fail(&mut self, r: Refusal) -> Result<(), Refusal> {
+        match &mut self.0 {
+            Some(list) => {
+                list.push(r);
+                Ok(())
+            }
+            None => Err(r),
+        }
+    }
+
+    fn take(&mut self, r: Result<(), Refusal>) -> Result<(), Refusal> {
+        r.or_else(|e| self.fail(e))
+    }
+}
+
+/// Every refusal of [`moves`], for the diagnosis: the checks that need no
+/// manifest first, then all of them, without repeating a refusal. A change
+/// that refused is still counted as explained, so that it is not reported a
+/// second time as an unexplained dependency change.
+pub fn moves_all(sh: &Shared, cx: &Context<'_>) -> Vec<Refusal> {
+    let mut found: Vec<Refusal> = Vec::new();
+    for manifests in [false, true] {
+        let mut pass = Vec::new();
+        // A sink never returns an error.
+        let _ = check(
+            sh,
+            cx,
+            &mut Vec::new(),
+            manifests,
+            &mut Sink(Some(&mut pass)),
+        );
+        for r in pass {
+            if !found.contains(&r) {
+                found.push(r);
+            }
+        }
+    }
+    found
 }
 
 /// One pass over both branches. Without `manifests` it skips the steps that
@@ -298,6 +353,7 @@ fn check(
     cx: &Context<'_>,
     proofs: &mut Vec<Proof>,
     manifests: bool,
+    sink: &mut Sink<'_>,
 ) -> Result<(), Refusal> {
     let base = &sh.models[0];
     let vb = ids_by_crate(base);
@@ -308,7 +364,7 @@ fn check(
         let (vs, vj) = (ids_by_crate(side), ids_by_crate(other));
         let mut explained: Vec<(&Id, &Id)> = Vec::new();
         for m in source_moves.iter().filter(|m| m.role == role) {
-            source_move(sh, cx, proofs, manifests, m)?;
+            sink.take(source_move(sh, cx, proofs, manifests, m))?;
             explained.push((&m.from, &m.to));
         }
         for (key, before) in &vb {
@@ -326,7 +382,7 @@ fn check(
                 if other_after == Some(after) {
                     continue;
                 }
-                return Err(refusal(
+                sink.fail(refusal(
                     codes::R14,
                     crate_label(key),
                     vec![
@@ -334,12 +390,15 @@ fn check(
                         ("before", join(before.iter().map(|i| &i.version))),
                         ("after", join(after.iter().map(|i| &i.version))),
                     ],
-                ));
+                ))?;
+                continue;
             }
-            one_sided_move(sh, cx, proofs, manifests, role, &removed, &added)?;
+            sink.take(one_sided_move(
+                sh, cx, proofs, manifests, role, &removed, &added,
+            ))?;
             explained.push((removed[0], added[0]));
         }
-        dependency_changes(sh, cx, proofs, manifests, role, &explained)?;
+        dependency_changes(sh, cx, proofs, manifests, role, &explained, sink)?;
     }
     Ok(())
 }
@@ -608,6 +667,7 @@ fn dependency_changes(
     manifests: bool,
     role: Role,
     explained: &[(&Id, &Id)],
+    sink: &mut Sink<'_>,
 ) -> Result<(), Refusal> {
     let i = if role == Role::Ours { 1 } else { 2 };
     let (side, other) = (&sh.models[i], &sh.models[3 - i]);
@@ -646,37 +706,39 @@ fn dependency_changes(
                     .iter()
                     .any(|(o, n)| gone == BTreeSet::from([*o]) && new == BTreeSet::from([*n]));
                 if !ok {
-                    return Err(Refusal::new(
+                    sink.fail(Refusal::new(
                         codes::R14,
                         vec![id.to_string()],
                         detail("the target changed without a version move of the crate"),
-                    ));
+                    ))?;
                 }
             } else if !b.is_empty() && a.is_empty() {
                 if !id.is_path() {
                     // F: features decide a registry package's dependencies, and
                     // the manifests of the other branch may still enable them.
-                    return Err(Refusal::new(
+                    sink.fail(Refusal::new(
                         codes::FEATURES,
                         vec![id.to_string()],
                         detail("a dependency that the unchanged branch still has is dropped"),
-                    ));
+                    ))?;
+                } else {
+                    needs_cover = Some(id);
                 }
-                needs_cover = Some(id);
             } else if b.is_empty() && !a.is_empty() {
                 needs_cover = Some(id);
             }
         }
     }
     if let (Some(id), true) = (needs_cover, manifests) {
-        sh.covers(role, cx).map_err(|f| {
+        let covered = sh.covers(role, cx).map_err(|f| {
             from_fail(
                 codes::FEATURES,
                 id.to_string(),
                 &f,
                 vec![("branch", role_name(role).to_string())],
             )
-        })?;
+        });
+        sink.take(covered)?;
         proofs.push(cx.proof(C, vec![("branch", role_name(role).to_string())]));
     }
     Ok(())

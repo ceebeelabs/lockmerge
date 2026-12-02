@@ -10,7 +10,7 @@ use crate::case::Case;
 use crate::classify::Run;
 use crate::util::{TempDir, git_isolated, run};
 use lockmerge_core::{
-    Context, Format, Inputs, ManifestResult, Manifests, Outcome, Report, Role, Why,
+    Context, Format, Inputs, ManifestResult, Manifests, Outcome, Refusal, Report, Role, Why,
 };
 use std::fs;
 use std::path::Path;
@@ -30,6 +30,18 @@ pub struct Attribution {
     pub downgrades: Vec<String>,
     /// The merged bytes, when the format merged.
     pub merged: Option<Vec<u8>>,
+    /// Every refusal the case would get, when the format refused. Read only
+    /// by the report: no metric, baseline or gate uses it.
+    pub diagnosis: Option<Diagnosed>,
+}
+
+/// The format's diagnosis of a refused case as text.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Diagnosed {
+    /// Each refusal's code and its subjects and facts, in the order found.
+    pub refusals: Vec<(String, String)>,
+    /// The checks that could not run (see `lockmerge_core::Diagnosis`).
+    pub not_run: Vec<String>,
 }
 
 /// The merged manifest of a path, from the case's saved manifests: the three
@@ -122,13 +134,14 @@ impl Manifests for SavedManifests<'_> {
     }
 }
 
+fn detail_of(r: &Refusal) -> String {
+    let facts: Vec<String> = r.facts.iter().map(|(k, v)| format!("{k}: {v}")).collect();
+    format!("{} [{}]", r.subjects.join(", "), facts.join("; "))
+}
+
 fn from_report(report: &Report) -> Attribution {
     let (refusal, refusal_detail, merged) = match &report.outcome {
-        Outcome::Refused(r) => {
-            let facts: Vec<String> = r.facts.iter().map(|(k, v)| format!("{k}: {v}")).collect();
-            let detail = format!("{} [{}]", r.subjects.join(", "), facts.join("; "));
-            (Some(r.code.to_string()), Some(detail), None)
-        }
+        Outcome::Refused(r) => (Some(r.code.to_string()), Some(detail_of(r)), None),
         Outcome::Clean(c) => (None, None, Some(c.bytes().to_vec())),
     };
     Attribution {
@@ -142,6 +155,7 @@ fn from_report(report: &Report) -> Attribution {
             .map(|r| r.code.to_string())
             .collect(),
         merged,
+        diagnosis: None,
     }
 }
 
@@ -168,7 +182,25 @@ pub fn attribute(formats: &[&dyn Format], case: &Case) -> Result<Option<Attribut
         path: &case.meta.lockfile_path,
     };
     match format.merge(&inputs, &cx) {
-        Ok(report) => Ok(Some(from_report(&report))),
+        Ok(report) => {
+            let mut attribution = from_report(&report);
+            // The diagnosis only for a refusal, and only to read: the merge
+            // above stays the verdict.
+            if attribution.refusal.is_some() {
+                let d = format
+                    .diagnose(&inputs, &cx)
+                    .map_err(|e| format!("format {} failed to diagnose: {e}", format.id()))?;
+                attribution.diagnosis = Some(Diagnosed {
+                    refusals: d
+                        .refusals
+                        .iter()
+                        .map(|r| (r.code.to_string(), detail_of(r)))
+                        .collect(),
+                    not_run: d.not_run,
+                });
+            }
+            Ok(Some(attribution))
+        }
         Err(e) => Err(format!("format {} failed: {e}", format.id())),
     }
 }
@@ -204,6 +236,7 @@ mod tests {
             refusal_detail: None,
             downgrades: vec![],
             merged: merged.map(<[u8]>::to_vec),
+            diagnosis: None,
         }
     }
 
