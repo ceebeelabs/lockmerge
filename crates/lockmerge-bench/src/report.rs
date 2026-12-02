@@ -240,7 +240,15 @@ struct Blocked<'a> {
 fn blocked<'a>(results: &'a [CaseResult], regression: bool) -> Vec<Blocked<'a>> {
     results
         .iter()
-        .filter(|r| r.class == Class::Refused && (r.git == GitOutcome::CleanCorrect) == regression)
+        .filter(|r| {
+            r.class == Class::Refused
+                && r.git
+                    == if regression {
+                        GitOutcome::CleanCorrect
+                    } else {
+                        GitOutcome::Conflict
+                    }
+        })
         .filter_map(|r| {
             let d = r.attribution.as_ref()?.diagnosis.as_ref()?;
             let mut set: Vec<&str> = d.refusals.iter().map(|(c, _)| short(c)).collect();
@@ -283,31 +291,38 @@ fn diagnosis_section(out: &mut String, e: &EcoReport) {
             }
         }
         let mut sets: BTreeMap<String, usize> = BTreeMap::new();
-        let mut alone: BTreeMap<&str, usize> = BTreeMap::new();
+        // Per code: cases whose observed set is only that code, split into
+        // complete diagnoses and incomplete ones (checks not run).
+        let mut alone: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
         for c in &cases {
             *sets.entry(format!("{{{}}}", c.set.join(", "))).or_default() += 1;
             for code in &c.set {
                 alone.entry(code).or_default();
             }
             if let [code] = c.set.as_slice() {
-                *alone.entry(code).or_default() += 1;
+                let e = alone.entry(code).or_default();
+                if c.diagnosed.not_run.iter().any(|n| n != WHOLE_SET) {
+                    e.1 += 1;
+                } else {
+                    e.0 += 1;
+                }
             }
         }
         let mut sets: Vec<_> = sets.into_iter().collect();
         sets.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        let _ = writeln!(
-            out,
-            "    {label} by the exact set of codes that blocks them:"
-        );
+        let _ = writeln!(out, "    {label} by the exact set of observed codes:");
         for (set, n) in sets {
             let _ = writeln!(out, "      {set:<28} {n}");
         }
         let _ = writeln!(
             out,
-            "    {label} each code blocks alone (resolved if only that rule were relaxed):"
+            "    {label} with one observed code, per code (potential sole blockers: relaxing the rule may not resolve the case; the whole-set checks run only when nothing else refuses; \"incomplete\" means other checks were not run and may hide more blockers):"
         );
-        for (code, n) in alone {
-            let _ = writeln!(out, "      {code:<28} {n}");
+        for (code, (complete, incomplete)) in alone {
+            let _ = writeln!(
+                out,
+                "      {code:<28} {complete} complete, {incomplete} incomplete"
+            );
         }
         let not_run = cases
             .iter()
@@ -492,14 +507,14 @@ mod tests {
         // Alone: R14 blocks a and b alone, FEATURES only d.
         assert!(
             out.contains(
-                "      R14                          2
+                "      R14                          1 complete, 1 incomplete
 "
             ),
             "{out}"
         );
         assert!(
             out.contains(
-                "      FEATURES                     1
+                "      FEATURES                     1 complete, 0 incomplete
 "
             ),
             "{out}"
@@ -530,6 +545,35 @@ mod tests {
             ),
             "{out}"
         );
+    }
+
+    #[test]
+    fn a_sole_observed_code_with_checks_not_run_is_flagged_incomplete() {
+        // Only R1 was observed, and the later checks did not run: relaxing
+        // R1 is not claimed to resolve the case.
+        let out = section(vec![diagnosed(
+            "a",
+            GitOutcome::Conflict,
+            &[("toy.R1", "v")],
+            &["the conflict decisions"],
+        )]);
+        assert!(
+            out.contains("      R1                           0 complete, 1 incomplete\n"),
+            "{out}"
+        );
+        assert!(out.contains("potential sole blockers"), "{out}");
+        assert!(!out.contains("resolved if only"), "{out}");
+    }
+
+    #[test]
+    fn a_git_clean_wrong_refusal_is_not_a_reachable_refused_conflict() {
+        let out = section(vec![diagnosed(
+            "a",
+            GitOutcome::CleanWrong,
+            &[("toy.R1", "v")],
+            &[],
+        )]);
+        assert_eq!(out, "");
     }
 
     fn engine_whole_set() -> &'static str {
