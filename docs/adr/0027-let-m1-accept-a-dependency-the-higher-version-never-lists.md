@@ -1,6 +1,6 @@
 # 0027. Let M1 accept a dependency the higher version cannot have, and compare only its dependents (amends ADR 0008 decision 4 and ADR 0024)
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-03
 
 ## Context
