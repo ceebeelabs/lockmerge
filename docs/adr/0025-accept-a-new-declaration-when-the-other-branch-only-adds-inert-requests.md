@@ -1,6 +1,6 @@
 # 0025. Accept a new declaration of a locked crate when the other branch only adds what cannot interact (amends ADR 0016 decision 3 and ADR 0020 decision 2)
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-03
 
 ## Context
