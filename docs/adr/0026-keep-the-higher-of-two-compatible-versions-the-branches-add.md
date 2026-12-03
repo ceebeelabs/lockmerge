@@ -1,6 +1,6 @@
 # 0026. Keep the higher of two compatible versions the branches add (amends ADR 0008 decisions 4 and 8)
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-03
 
 ## Context

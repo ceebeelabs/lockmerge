@@ -63,6 +63,6 @@ change (YYYY-MM-DD).
 | [0023](0023-accept-a-one-sided-git-source-change.md) | Accept a one-sided git source change (amends ADR 0008 decision 7) | Accepted |
 | [0024](0024-accept-a-dropped-dependency-the-index-never-lists.md) | Accept a dropped dependency the index never lists (amends ADR 0008 rule F) | Accepted |
 | [0025](0025-accept-a-new-declaration-when-the-other-branch-only-adds-inert-requests.md) | Accept a new declaration of a locked crate when the other branch only adds what cannot interact (amends ADR 0016 decision 3 and ADR 0020 decision 2) | Proposed |
-| [0026](0026-keep-the-higher-of-two-compatible-versions-the-branches-add.md) | Keep the higher of two compatible versions the branches add (amends ADR 0008 decisions 4 and 8) | Proposed |
+| [0026](0026-keep-the-higher-of-two-compatible-versions-the-branches-add.md) | Keep the higher of two compatible versions the branches add (amends ADR 0008 decisions 4 and 8) | Accepted |
 | [0027](0027-let-m1-accept-a-dependency-the-higher-version-never-lists.md) | Let M1 accept a dependency the higher version cannot have, and compare only its dependents (amends ADR 0008 decision 4 and ADR 0024) | Proposed |
 | [0028](0028-keep-refusing-two-different-declarations-of-one-dependency.md) | Keep refusing two different declarations of one dependency (confirms ADR 0008 decision 5 and ADR 0019) | Proposed |
