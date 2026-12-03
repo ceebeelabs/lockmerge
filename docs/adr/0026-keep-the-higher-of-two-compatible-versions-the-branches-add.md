@@ -26,7 +26,8 @@ It applies to a registry crate and a compatibility class in which base has no ve
 3. **Same index description.** The index entries of H and L, each matched by name, version and checksum as in ADR 0024, list identical `features` and `features2` tables, identical dependencies other than development dependencies (name, package, requirement, features, default features, optional, target, kind, registry) and identical `links`.
 4. **Every dependent of L is a registry package that admits H.** Its own checksum-matched index entry lists the crate, and every non-development listing of it has a requirement H satisfies. A path or git dependent of L refuses.
 5. **A dependent both branches hold** is, after L is re-pointed to H, the same entry in both.
-6. **Features.** The merged manifests select what S_H was resolved with (M1 e, with ADR 0020 and, if accepted, ADR 0025).
+6. **Features.** The merged manifests select what S_H was resolved with (M1 e, with ADR 0020).
+7. **Nothing new is requested.** A weak feature of one branch's graph must not meet an activation of the other's (ADR 0025, context). Call the branch with L S_L. Every package of S_H's lockfile is in the merged set as S_H has it (a path package may gain the edges of S_L's new declarations). Each other package D of the merged set is a registry package that base and S_H lack, reached only by plain declarations S_L added in path manifests, with no other change to what the manifests select. For each D there is a registry package E of S_H, also declared plainly by a path package, such that D's and E's index entries have identical `features` and `features2`, every non-development dependency D lists is listed identically by E, and every edge of D, with L re-pointed to H, is also an edge of E. D then requests nothing that S_H's resolution did not already request.
 
 L is removed and is not counted by R15 (as ADR 0016 decision 4 does for M1's lower version). V1 to V6 run on the result. Anything missing or unreadable refuses; the code stays R8.
 
@@ -36,6 +37,8 @@ This needs `features`, `features2` and the dependency fields of an index record,
 
 - A dependent's requirement does not admit H (`=0.11.2`, `<0.11.3`).
 - H's index entry differs from L's in any feature or non-development dependency, even one that looks unused.
+- S_L adds a package with no such counterpart E in S_H: its features differ, it lists a dependency E does not, or a registry package requests it.
+- S_L changes a package that S_H holds, or declares anything with a feature selection.
 - H and L resolve to different dependencies, or any package below them differs.
 - The index cache is absent, or lacks the entry of H, of L or of a registry dependent.
 - A path package depends on L: the branch declared the crate itself, and the other branch was not resolved with that declaration.
@@ -50,11 +53,12 @@ This needs `features`, `features2` and the dependency fields of an index record,
 - Keep H on the lockfiles alone: a dependent's requirement is not in the lockfile, so nothing shows it admits H. Rejected.
 - Check only the requirements (condition 4): H may map a feature the L side requests to a dependency that H's entry lacks. Rejected.
 - Resolve features from the index to allow entries that differ: this is Cargo's feature resolution. Rejected for the same reason as in ADR 0024.
-- Require identical descriptions and entries (this decision): no feature resolution, at the cost of refusing releases that changed anything.
+- Rely on conditions 1 to 6 alone: they compare L with H but say nothing about the other requests that now meet in one graph. Rejected.
+- Require identical descriptions and entries, and no new request (this decision): no feature resolution, at the cost of refusing releases that changed anything.
 
 ## Consequences
 
-- Resolves al-05, bat-03 and fd-05. Conditions 2 to 4 were checked against the three cases' files with a script; all hold.
+- Resolves al-05, bat-03 and fd-05. Conditions 2 to 4, and the package and index parts of condition 7 (`md-5` is D, `sha2` is E), were checked against the three cases' files with a script; all hold. The recipes add plain dependencies only. Condition 7 is narrow: it accepts little beyond sibling crates such as these.
 - Evidence for the rest of the pipeline: with `theirs` of the three cases rewritten by hand to use `digest` 0.11.3, the current driver accepts them with no false merge. No prototype of the rule itself was run.
 - The registry index cache is read in one more situation. A cold cache refuses, so the result depends on the cache, but a missing cache only causes refusals.
 - Removing a version a branch locked is new for crates that base lacks. Rule D is not involved: nothing goes below a version of base.
