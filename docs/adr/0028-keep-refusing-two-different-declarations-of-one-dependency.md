@@ -1,6 +1,6 @@
 # 0028. Keep refusing two different declarations of one dependency (confirms ADR 0008 decision 5 and ADR 0019)
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-03
 
 ## Context
