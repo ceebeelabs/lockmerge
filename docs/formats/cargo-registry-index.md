@@ -6,9 +6,10 @@ decision 15) and rule F's dropped dependencies
 ([ADR 0024](../adr/0024-accept-a-dropped-dependency-the-index-never-lists.md),
 [ADR 0027](../adr/0027-let-m1-accept-a-dependency-the-higher-version-never-lists.md))
 read: the entry of one crate version in Cargo's local registry index cache.
-It also pins the fields that
+It also pins the fields that rule M5 reads
+([ADR 0026](../adr/0026-keep-the-higher-of-two-compatible-versions-the-branches-add.md))
+and those that
 [ADR 0025](../adr/0025-accept-a-new-declaration-when-the-other-branch-only-adds-inert-requests.md)
-and [ADR 0026](../adr/0026-keep-the-higher-of-two-compatible-versions-the-branches-add.md)
 will read.
 Anything not pinned here is refused, never guessed.
 
@@ -38,8 +39,8 @@ An entry is one JSON object per published version. The fields that matter:
 | `links` | The `links` key of the version's `Cargo.toml`; absent or `null` if none | The value the proof reads |
 | `yanked` | Whether the version is yanked | Ignored. It is the only field the Book says changes after publishing |
 | `v` | The index schema version; absent means 1 | A value other than 1 or 2 is refused (the cache header of section 3 says 2 is the highest this layout covers) |
-| `deps` | The version's dependencies, an array of objects | Rule F; ADRs 0025 and 0026 (below) |
-| `features`, `features2` | The version's features | ADRs 0025 and 0026 (below) |
+| `deps` | The version's dependencies, an array of objects | Rules F and M5; ADR 0025 (below) |
+| `features`, `features2` | The version's features | Rule M5; ADR 0025 (below) |
 | `rust_version` | The minimum Rust version | Not read |
 
 A published version's `links` cannot change: the entry of a version is
@@ -55,15 +56,15 @@ name used in the manifest and `package` is the name of the crate (the Book).
 
 | Field | Meaning (the Book) | Required form | Read by |
 | --- | --- | --- | --- |
-| `name` | The dependency's name in the manifest | A non-empty string | Rule F; ADRs 0025, 0026 |
-| `package` | The crate's name, for a renamed dependency | Absent, `null` or a non-empty string | Rule F; ADRs 0025, 0026 |
-| `kind` | `normal`, `build` or `dev` | Absent, `null`, `"normal"`, `"build"` or `"dev"` | Rule F; ADR 0026 |
-| `req` | The version requirement | A non-empty string | ADR 0026 |
-| `features` | The features requested of the dependency | An array of strings | ADR 0026 |
-| `default_features` | Whether the default features are requested | A boolean | ADR 0026 |
-| `optional` | Whether the dependency is optional | A boolean | ADRs 0025, 0026 |
-| `target` | The platform the dependency is for | Absent, `null` or a non-empty string | ADR 0026 |
-| `registry` | The index URL of another registry; absent means the same one | Absent, `null` or a non-empty string | ADR 0026 |
+| `name` | The dependency's name in the manifest | A non-empty string | Rules F, M5; ADR 0025 |
+| `package` | The crate's name, for a renamed dependency | Absent, `null` or a non-empty string | Rules F, M5; ADR 0025 |
+| `kind` | `normal`, `build` or `dev` | Absent, `null`, `"normal"`, `"build"` or `"dev"` | Rules F, M5 |
+| `req` | The version requirement | A non-empty string | Rule M5 |
+| `features` | The features requested of the dependency | An array of strings | Rule M5 |
+| `default_features` | Whether the default features are requested | A boolean | Rule M5 |
+| `optional` | Whether the dependency is optional | A boolean | Rule M5; ADR 0025 |
+| `target` | The platform the dependency is for | Absent, `null` or a non-empty string | Rule M5 |
+| `registry` | The index URL of another registry; absent means the same one | Absent, `null` or a non-empty string | Rule M5 |
 
 The Book says `kind` is required but that a few entries of crates.io have it
 missing or `null` through bugs; both are counted like a normal dependency, which
@@ -90,9 +91,33 @@ element of kind `dev`) makes the dependencies of the record unreadable.
 
 The Book says Cargo merges `features2` into `features`. A reader that asks what
 a feature enables takes the items of both tables together; one that compares two
-records compares each table with the same table. No code reads these tables or
-the fields above marked only for ADRs 0025 and 0026 yet. A field a rule reads
-that is not in its required form makes that record unusable for the rule.
+records compares each table with the same table. A field a rule reads that is
+not in its required form makes that record unusable for the rule.
+
+### How rule M5 reads and compares records
+
+Rule M5 reads `links` (section 3), `features`, `features2` and `deps`.
+
+- **The tables.** An absent `features2` is read as an empty table; `features`
+  must be present. Two tables are identical if they have the same feature names
+  and each name has the same array, items in the same order.
+- **Development dependencies.** An element of kind `dev` is not compared. Its
+  `name`, `package` and `kind` must still be in the required form.
+- **Every other element** is read as the nine fields of the table above. An
+  absent or `null` `kind` is `normal`; an absent or `null` `package`, `target`
+  or `registry` is none. `req`, `features`, `default_features` and `optional`
+  must be present. A key that the table does not list makes the record
+  unusable, since a difference in it would not be seen.
+- **Identical dependencies.** All nine fields are equal, `features` in the same
+  order. The order of the elements of `deps` does not count, but how many times
+  an element occurs does. Requirements are compared as text.
+- **A dependency on a crate** is an element whose `package`, or `name` where it
+  has no `package`, is the crate's name, compared without regard to letter case
+  or to `-` against `_`. It admits a version only if its `registry` is none and
+  `req` parses as a requirement the version satisfies (the `semver` crate).
+
+The order of items and of requirement text is compared exactly although Cargo
+would not tell some such differences apart; that only refuses more.
 
 ### What was checked
 
@@ -195,6 +220,11 @@ only if at least one directory has a matching record, the dependencies of every
 matching record are readable (section 1), and none of them has a dependency,
 other than a development dependency, with one of the names.
 A record whose `links` is not in the form of section 3 matches for neither use.
+
+Rule M5 also matches a record the same way. It needs at least one matching
+record, every matching record readable as section 1 says for the rule, and all
+of them equal in `links`, the two tables and the dependencies. Anything else
+gives no description, and the rule does not apply.
 
 ## 5. Several index directories
 

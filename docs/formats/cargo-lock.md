@@ -254,6 +254,64 @@ theirs (higher) has no `y` (condition b); a member manifest says
 `serde = "<1.0.102"` (condition a); versions 1.0.101 and 2.0.0 (different class,
 so M1 does not apply and the base rules apply); either version is a prerelease.
 
+**M5. Each side added a different compatible version ([ADR 0026](../adr/0026-keep-the-higher-of-two-compatible-versions-the-branches-add.md)).**
+
+Applies to a registry crate and a compatibility class in which base has no
+version, ours has exactly one, theirs has exactly one, and the two differ. H is
+the higher, from side S_H; L is the lower, from side S_L. The merge keeps H,
+removes L and writes every edge into L as an edge into H, only if **all** hold:
+
+1. *Releases of one source.* Both come from the same registry source and neither
+   is a prerelease. Versions that differ only in build metadata have no higher
+   one and are refused.
+2. *Same resolved entry.* H and L have the same dependency ids, and every package
+   reachable from them is the same (id, checksum, dependency ids) in both
+   lockfiles.
+3. *Same index description.* The index entries of H and L, each matched by name,
+   version and checksum, have identical `features`, `features2`, `links` and
+   dependencies other than development dependencies
+   ([cargo-registry-index.md](cargo-registry-index.md), section 1).
+4. *Every dependent of L is a registry package that admits H.* L has a dependent;
+   each is a registry package of L's source whose own checksum-matched index
+   entry lists the crate other than for development, each such listing with a
+   requirement H satisfies. A path or git dependent refuses.
+5. *A dependent both sides hold* is, with its edge into L read as into H, the
+   same entry in both.
+6. *Features.* The merged manifests select what S_H was resolved with (M1 e,
+   with [ADR 0020](../adr/0020-read-links-only-for-ids-one-side-added-and-relax-identical-entries-in-c-and-m1.md)).
+7. *Nothing new is requested.*
+   - Every package of S_H's lockfile is in the merged set as S_H has it. A path
+     package may gain edges into the packages D below.
+   - S_L's manifests differ from base's, in what they select, only by added
+     plain registry declarations (no `features`, default features on, not
+     optional), each of a package D that the declaring package depends on, with
+     a requirement D satisfies. Version requirements are not part of the
+     selection.
+   - Each other package D of the merged set is a registry package that base and
+     S_H lack, and all its dependents are path packages that declare it that way.
+   - For each D there is a registry package E of S_H, of the same source, that a
+     path package of S_H depends on and declares plainly (every declaration of
+     E's name in that manifest is a plain registry one that admits E). D's and
+     E's index entries have identical `features` and `features2`, every
+     dependency D lists other than for development is listed identically by E,
+     and every dependency edge of D is also one of E.
+
+Anything missing or unreadable refuses, as does an unavailable manifest while a
+path package exists; the code is R8 in every case, with the failed condition as
+its `detail`. L is not counted by R15, as for M1's lower version. A merge that
+has several such crates needs the same S_H for all of them. V1 to V6 and the
+reachability check of [ADR 0030](../adr/0030-refuse-when-one-branchs-requests-meet-what-the-other-changed.md)
+run on the result; in the latter, a dependency of S_L on L counts as one on H
+when the merged entry is compared with S_L's.
+
+Accept case: ours adds `sha2` 0.11.1, which locks `digest` 0.11.3, and theirs
+adds `md-5` 0.11.0, locked with `digest` 0.11.2. The two `digest` entries list
+the same features and dependencies, and `md-5` requires `^0.11`: the merge keeps
+0.11.3 and points `md-5` at it. Neighbor refuse cases: `md-5` requires
+`=0.11.2`; the entry of 0.11.3 has one more optional dependency; `md-5` lists a
+dependency `sha2` does not; theirs declares `md-5` with a feature selection; a
+member depends on `digest` 0.11.2 itself; the index cache is cold.
+
 **M2. Both sides changed the same path package's edges.**
 
 Applies to a path package P (no source) whose resolved edges differ in ours and
@@ -311,7 +369,7 @@ A package that joins or leaves the workspace counts with all its dependencies. T
 - V1. No duplicate (name, version, source).
 - V2. Every edge resolves to exactly one package in the merged set.
 - V3. Every non-path package is reachable from a path package.
-- V4. No two registry packages of the same name and source are semver-compatible (owner decision). Rests on the [resolver docs](https://doc.rust-lang.org/cargo/reference/resolver.html#semver-compatibility); the 0.x rule is inferred from their examples. **Unverified by running Cargo.**
+- V4. No two registry packages of the same name and source are semver-compatible (owner decision). Rests on the [resolver docs](https://doc.rust-lang.org/cargo/reference/resolver.html#semver-compatibility); the 0.x rule is inferred from their examples. **Unverified by running Cargo.** The one case in which two such versions in the inputs do not refuse is rule M5 (4.2), which keeps only the higher one, so the merged set still satisfies V4.
 - V5. Output sorted and canonical (section 5).
 - V6. Native links. Cargo allows one package per `links` value (for example `sqlite3`, declared by both `libsqlite3-sys` and `sqlite3-src`), and `links` is in registry manifests, which are not in git. When one registry or git id was added only by ours (not in base) and a different registry or git id only by theirs, they have never been resolved together, so the merge needs the `links` proof of 4.5 ("Registry index cache"). The proof covers registry pairs only; a pair with a git id added by either side is always refused, since `links` cannot be read for git sources. A git id that both ours and theirs hold is not read (ADR 0020): each side's resolution already held it with all its other packages, so it cannot collide with an id only one side added. For registry pairs: every registry id in the merged set has an index entry matching name, version and checksum, and no two packages share a `links` value. Without the proof: refuse (R15). Ids both sides added identically, and additions by one side only, are not affected.
 
@@ -324,7 +382,7 @@ A package that joins or leaves the workspace counts with all its dependencies. T
 - R5. Package removed on one side and changed on the other, unless M3 applies.
 - R6. A path package whose edges both sides changed, unless M2 applies. Also when manifests are unavailable.
 - R7. Unreachable non-path package that M3 does not accept (already unreachable in an input).
-- R8. Two semver-compatible registry versions of one crate in the merged set.
+- R8. Two semver-compatible registry versions of one crate in the merged set. Also two added versions that rule M5 does not prove can be one.
 - R9. Ambiguous or unresolvable edge in an input; two path packages with the same name and version.
 - R10. Any difference in `[[patch.unused]]`, `[root]`, `[metadata]` or `replace`, or any key we do not know.
 - R11. Prerelease versus release difference on one package; any non-semver version string.
@@ -505,6 +563,7 @@ no manifest (V6's proof reads the registry index cache; without it, R15 refuses.
 | Rule | Accept test | Neighbor refuse test |
 | --- | --- | --- |
 | M1 | serde bumped 100 to 101 and 102, dependents all in the 102 side; a package without an edge into serde differs because the branch with the higher version also moved its dependency | derive enabled only on the lower side; extra dependent only on the 101 side; or member requirement `<1.0.102`; or 1.0.101 vs 2.0.0; a dependent of serde differs in more than its edge into it; the branch with the lower version changed another package, or removed a package, dependency or declaration that the other keeps |
+| M5 | two added crates lock `digest` 0.11.2 and 0.11.3, with identical index descriptions, and the one on the lower version admits the higher and requests nothing the other does not: 0.11.3 is kept | the requirement excludes 0.11.3; the descriptions differ; the dependency below differs; a feature selection or a changed package on the lower side; a path or git dependent; a cold index cache |
 | M2 | member gets `anyhow` from ours and `tracing` from theirs; merged manifest lists both | merged manifest lists an extra dependency; or requirement not met by the resolved version, or a path target outside its `version` requirement; or manifest unavailable, or its text merge conflicts in any shape but the insertions of M4 |
 | M4 | both sides add a different dependency at the end of one member's `[dependencies]`; the text merge conflicts, both entries are kept, ours first | a hunk that edits a base line; another table; `[dependencies.<name>]`; a key both add or already there; a value over several lines; two hunks where one is an edit |
 | D | neither side changes a feature declaration, one-sided upgrade 0.8.4 to 0.8.5 (with another branch's feature change C refuses even an upgrade, as C(i) says) | one-sided downgrade to 0.8.3 |
