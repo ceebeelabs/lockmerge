@@ -223,7 +223,8 @@ fn one_listed_name_among_several_dropped_is_refused() {
     assert!(detail.contains("dependency cfg-if"), "{detail}");
 }
 
-// Only dependents are compared. Each case below starts from the M1 accept
+// Only dependents are compared (ADR 0027), and other differences must come
+// from the higher side (ADR 0029). Each case below starts from the M1 accept
 // fixture, where both branches bump `serde`, and adds registry packages below
 // `itoa`, which has no edge into `serde`.
 
@@ -287,7 +288,7 @@ fn chain<'a>(serde: &'a str, ryu: &'a str) -> Registry<'a> {
     ]
 }
 
-/// Theirs also bumps `ryu`, so `itoa` differs between the branches in an edge
+/// Theirs, which has the higher `serde`, also bumps `ryu`, so `itoa` differs between the branches in an edge
 /// that is not into `serde`. The per-id rules accept that move.
 #[test]
 fn a_package_that_is_not_a_dependent_may_differ_between_the_branches() {
@@ -297,6 +298,57 @@ fn a_package_that_is_not_a_dependent_may_differ_between_the_branches() {
         &chain("1.0.102", "1.0.1"),
     );
     merged(&case, None, &workspace_lock(&chain("1.0.102", "1.0.1")));
+}
+
+/// The same bump of `ryu` on the branch with the lower `serde`: no branch
+/// resolved it together with the higher one.
+#[test]
+fn another_change_of_the_lower_side_is_refused() {
+    let case = graph(
+        &chain("1.0.100", "1.0.0"),
+        &chain("1.0.101", "1.0.1"),
+        &chain("1.0.102", "1.0.0"),
+    );
+    let (code, detail) = refused(&case, None);
+    assert_eq!(code, "cargo.R3");
+    assert!(detail.contains("other packages differ"), "{detail}");
+}
+
+/// Both branches bump `ryu` alike, and only the higher side moves `memchr`,
+/// below another package.
+#[test]
+fn a_change_both_sides_made_does_not_count_against_the_lower_side() {
+    let with = |serde, ryu, memchr| {
+        let mut r = chain(serde, ryu);
+        r.insert(0, ("fnv", "1.0.0", &["memchr"]));
+        r.insert(2, ("memchr", memchr, &[]));
+        r[1] = ("itoa", "1.0.0", &["fnv", "ryu"]);
+        r
+    };
+    let ours = with("1.0.101", "1.0.1", "1.0.0");
+    let theirs = with("1.0.102", "1.0.1", "1.0.1");
+    let case = graph(&with("1.0.100", "1.0.0", "1.0.0"), &ours, &theirs);
+    merged(&case, None, &workspace_lock(&theirs));
+}
+
+/// The weak-feature fixture with `b` bumped by theirs alone, so that only `a`
+/// is bumped by both: `a` 1.0.2 (ours) requests `bridge`'s weak feature and
+/// `b` 1.0.2 (theirs) enables the dependency it applies to.
+#[test]
+fn a_weak_feature_met_by_a_one_sided_bump_is_refused() {
+    let mut case = fixture("refuse-weak-feature-met-across-branches");
+    let text = String::from_utf8(case.ours.clone()).unwrap();
+    let base = String::from_utf8(case.base.clone()).unwrap();
+    let block = |lock: &str| {
+        let from = lock.find("[[package]]\nname = \"b\"\n").unwrap();
+        let to = from + lock[from..].find("\n\n").unwrap();
+        lock[from..to].to_string()
+    };
+    case.ours = text.replace(&block(&text), &block(&base)).into_bytes();
+    assert_ne!(case.ours, text.into_bytes());
+    let (code, detail) = refused(&case, Some(&case.index));
+    assert_eq!(code, "cargo.R3");
+    assert!(detail.contains("other packages differ"), "{detail}");
 }
 
 #[test]
@@ -323,7 +375,7 @@ fn a_dependent_that_differs_in_more_than_the_crate_is_refused() {
 }
 
 #[test]
-fn a_package_both_branches_changed_differently_is_refused_by_the_per_id_rules() {
+fn a_package_both_branches_changed_differently_is_refused() {
     let below = |serde, deps: &'static [&'static str]| -> Registry<'static> {
         vec![
             ("itoa", "1.0.0", deps),
@@ -340,10 +392,10 @@ fn a_package_both_branches_changed_differently_is_refused_by_the_per_id_rules() 
         &below("1.0.102", &["memchr"]),
     );
     let (code, _) = refused(&case, None);
-    assert_eq!(code, "core.UNPROVEN");
+    assert_eq!(code, "cargo.R3");
 }
 
-/// One branch moves `itoa` from one locked `ryu` to the other (the al-28
+/// The higher side moves `itoa` from one locked `ryu` to the other (the al-28
 /// shape): no move of `ryu` explains it.
 #[test]
 fn a_target_change_without_a_move_of_its_crate_is_refused() {
@@ -358,8 +410,8 @@ fn a_target_change_without_a_move_of_its_crate_is_refused() {
     };
     let case = graph(
         &both("1.0.100", &["ryu 1.0.0"]),
-        &both("1.0.101", &["ryu 0.9.0"]),
-        &both("1.0.102", &["ryu 1.0.0"]),
+        &both("1.0.101", &["ryu 1.0.0"]),
+        &both("1.0.102", &["ryu 0.9.0"]),
     );
     let (code, detail) = refused(&case, None);
     assert_eq!(code, "cargo.R14", "{detail}");

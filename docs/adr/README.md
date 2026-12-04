@@ -66,3 +66,4 @@ change (YYYY-MM-DD).
 | [0026](0026-keep-the-higher-of-two-compatible-versions-the-branches-add.md) | Keep the higher of two compatible versions the branches add (amends ADR 0008 decisions 4 and 8) | Accepted |
 | [0027](0027-let-m1-accept-a-dependency-the-higher-version-never-lists.md) | Let M1 accept a dependency the higher version cannot have, and compare only its dependents (amends ADR 0008 decision 4 and ADR 0024) | Accepted |
 | [0028](0028-keep-refusing-two-different-declarations-of-one-dependency.md) | Keep refusing two different declarations of one dependency (confirms ADR 0008 decision 5 and ADR 0019) | Accepted |
+| [0029](0029-refuse-m1-when-it-would-combine-other-changes-of-both-branches.md) | Refuse M1 when it would combine other changes of both branches (amends ADR 0027 decision 3) | Proposed |

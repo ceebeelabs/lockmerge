@@ -222,7 +222,8 @@ taken from side S_H; L is the other. Accept only if **all** hold:
 - b. Every non-path package in the merged set with an edge into K is present in S_H with the same id and checksum, with its K edge pointing at H there. This proves its own requirement admits H, because the same id and checksum means the same crate manifest. A registry or git package that exists only on the L side: refuse (its requirement is not in git and not provable).
 - c. The merged set keeps only H in K. Edges into L or H are written as edges to H. H's entry and its edges come from S_H, and every edge must resolve in the merged set (V2). If H's edges name something that is itself a both-sides-bumped crate, M1 applies to it too; any unresolved chain: refuse.
 - d. Checksum, source and version of H are copied unchanged from S_H.
-- The dependents the branches share. Every registry or git package that has an edge into a version of the crate in ours or theirs, and that both hold, differs between them in nothing but its edges into the crate, so taking H's side's entry loses nothing. Any other package is not compared here: the per-id rules accept or refuse its change as they do without M1 ([ADR 0027](../adr/0027-let-m1-accept-a-dependency-the-higher-version-never-lists.md)).
+- The dependents the branches share. Every registry or git package that has an edge into a version of the crate in ours or theirs, and that both hold, differs between them in nothing but its edges into the crate, so taking H's side's entry loses nothing. Any other package is not compared here: the per-id rules accept or refuse its change as they do without M1 ([ADR 0027](../adr/0027-let-m1-accept-a-dependency-the-higher-version-never-lists.md)), within the next condition.
+- No combination of resolutions. If a registry or git package that both branches hold, and that is not such a dependent, differs between them in an edge other than into the crate, then every registry and git package of the side without H (L's own entry aside) is either unchanged from base or the same in S_H (checksum and dependencies, edges into the crate read as H). Otherwise a weak feature of one branch could meet an activation of the other and need a package that neither locked ([ADR 0029](../adr/0029-refuse-m1-when-it-would-combine-other-changes-of-both-branches.md)).
 - F. H keeps every dependency name of the entries of base, O and T, except one that H's index entry cannot produce (rule F above).
 - e. Features. H's edges from S_H cover only the features S_H's graph was resolved with, and features reach K indirectly (an app enabling a feature of `rand` that forwards to `rand_core/getrandom`). So the check is not limited to dependents of K: for **every** path package in the merged set, the declarations of every registry and git dependency in the merged manifest (`features`, `default-features`, `optional`, `workspace = true` inheritance) and every `[features]` entry naming an external crate (`C/feat`, `C?/feat`, `dep:C`) must equal the same in the S_H side's manifest of that package. Any difference, or an S_H manifest that cannot be read: refuse. This proves S_H's lockfile was resolved with the merged feature set. Without manifests, M1 refuses whenever any path package exists (fallback, 4.6), and F applies in every case.
 
@@ -234,11 +235,13 @@ Accept case: base serde 1.0.100; ours 1.0.101; theirs 1.0.102; every dependent
 exists in theirs with an edge to 1.0.102 and the member manifest says
 `serde = "1"`. Merge keeps 1.0.102.
 A package without an edge into the crate that the branches changed differently
-does not make M1 refuse: ours bumps another crate that only that package depends
-on, and the merge keeps its new edge. Neighbor refuse cases: a dependent of the
-crate also depends on that other crate (it differs in more than the crate); the
-package without an edge is changed by both branches differently, or moved by one
-onto a version that was already locked (R14). Also: ours enables `features = ["derive"]` on serde in the
+does not make M1 refuse: theirs, which has H, also bumps another crate that only
+that package depends on, and the merge keeps its new edge. Neighbor refuse
+cases: ours, which has L, makes that bump instead; a dependent of the crate also
+depends on that other crate (it differs in more than the crate); the package
+without an edge is changed by both branches differently (the combination
+condition), or moved by the branch with H onto a
+version that was already locked (R14). Also: ours enables `features = ["derive"]` on serde in the
 member manifest (adding `serde_derive` to ours) and theirs bumps to the higher
 1.0.102 without it: the merged manifest enables derive but S_H's graph has no
 `serde_derive` (condition e), so M1 refuses and M3 must not prune it. The
@@ -309,7 +312,7 @@ on `old-crate`: the removal conflicts with a live edge (R5 stays).
 
 - R1. Any input fails to parse, has no `version` key or a version other than 3 or 4, or the three versions differ.
 - R2. Same id, different checksum.
-- R3. Both sides bumped the same package to different versions **and** M1 does not apply (different compatibility class, prerelease, M1 condition a, b or e, rule F or the comparison of the shared dependents fails, manifests missing where needed).
+- R3. Both sides bumped the same package to different versions **and** M1 does not apply (different compatibility class, prerelease, M1 condition a, b or e, rule F, the comparison of the shared dependents or the combination condition fails, manifests missing where needed).
 - R4. Dangling edge in the merged set (the cargo#2302 shape): ours bumps serde 100 to 101, theirs adds `foo` with an edge to serde 100, and M1 does not prove `foo` against 101.
 - R5. Package removed on one side and changed on the other, unless M3 applies.
 - R6. A path package whose edges both sides changed, unless M2 applies. Also when manifests are unavailable.
@@ -494,7 +497,7 @@ no manifest (V6's proof reads the registry index cache; without it, R15 refuses.
 
 | Rule | Accept test | Neighbor refuse test |
 | --- | --- | --- |
-| M1 | serde bumped 100 to 101 and 102, dependents all in the 102 side; a package without an edge into serde differs between the branches in a way the per-id rules accept | derive enabled only on the lower side; extra dependent only on the 101 side; or member requirement `<1.0.102`; or 1.0.101 vs 2.0.0; a dependent of serde differs in more than its edge into it |
+| M1 | serde bumped 100 to 101 and 102, dependents all in the 102 side; a package without an edge into serde differs because the branch with the higher version also moved its dependency | derive enabled only on the lower side; extra dependent only on the 101 side; or member requirement `<1.0.102`; or 1.0.101 vs 2.0.0; a dependent of serde differs in more than its edge into it; the branch with the lower version changed another package |
 | M2 | member gets `anyhow` from ours and `tracing` from theirs; merged manifest lists both | merged manifest lists an extra dependency; or requirement not met by the resolved version, or a path target outside its `version` requirement; or manifest unavailable, or its text merge conflicts in any shape but the insertions of M4 |
 | M4 | both sides add a different dependency at the end of one member's `[dependencies]`; the text merge conflicts, both entries are kept, ours first | a hunk that edits a base line; another table; `[dependencies.<name>]`; a key both add or already there; a value over several lines; two hunks where one is an edit |
 | D | neither side changes a feature declaration, one-sided upgrade 0.8.4 to 0.8.5 (with another branch's feature change C refuses even an upgrade, as C(i) says) | one-sided downgrade to 0.8.3 |

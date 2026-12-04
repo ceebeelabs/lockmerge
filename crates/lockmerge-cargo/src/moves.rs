@@ -242,7 +242,7 @@ fn group_for(sh: &Shared, cx: &Context<'_>, key: &CrateKey<'_>) -> Result<Group,
     }
     // The dependents the two sides share differ only in their edges into the
     // crate, so taking the higher side's loses nothing. Any other package is
-    // left to the per-id rules (ADR 0027).
+    // left to the per-id rules (ADR 0027), within the limit below.
     let rest = |edges: &BTreeSet<Id>| -> BTreeSet<Id> {
         edges
             .iter()
@@ -250,16 +250,50 @@ fn group_for(sh: &Shared, cx: &Context<'_>, key: &CrateKey<'_>) -> Result<Group,
             .cloned()
             .collect()
     };
+    let mut others_differ = false;
     for (x, xo) in &sh.models[1].packages {
         if let Some(xt) = sh.models[2].packages.get(x)
             && !x.is_path()
-            && xo.edges.iter().chain(&xt.edges).any(|e| e == o || e == t)
             && rest(&xo.edges) != rest(&xt.edges)
         {
-            return Err(Fail::Rule(format!(
-                "{x} differs in more than {}",
-                high.name
-            )));
+            if xo.edges.iter().chain(&xt.edges).any(|e| e == o || e == t) {
+                return Err(Fail::Rule(format!(
+                    "{x} differs in more than {}",
+                    high.name
+                )));
+            }
+            others_differ = true;
+        }
+    }
+    // A weak feature of one branch can meet an activation of the other and
+    // need a package neither locked. So when other packages differ, the lower
+    // side may change nothing that the higher side did not resolve too: every
+    // registry and git package merged is then as the higher side has it
+    // (ADR 0029).
+    if others_differ {
+        let low_role = if high_role == Role::Ours {
+            Role::Theirs
+        } else {
+            Role::Ours
+        };
+        let to_high = |edges: &BTreeSet<Id>| -> BTreeSet<Id> {
+            edges
+                .iter()
+                .map(|e| if kids.contains(e) { high } else { e }.clone())
+                .collect()
+        };
+        for (x, xl) in &sh.model(low_role).packages {
+            if x.is_path() || x == low || sh.models[0].packages.get(x) == Some(xl) {
+                continue;
+            }
+            let same = high_model.packages.get(x).is_some_and(|xh| {
+                xh.checksum == xl.checksum && to_high(&xh.edges) == to_high(&xl.edges)
+            });
+            if !same {
+                return Err(Fail::Rule(format!(
+                    "other packages differ between the branches, and the side without {high} changed {x}"
+                )));
+            }
         }
     }
 

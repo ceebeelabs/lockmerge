@@ -1,0 +1,4 @@
+source = "Hand-built, all synthetic (names, checksums and index files): a 1.0.2 requests bridge/weak, which is backend?/extra; b 1.0.2 enables bridge's optional backend. Ours has a 1.0.2 and b 1.0.1, theirs a 1.0.1 and b 1.0.2. No branch resolved a 1.0.2 with b 1.0.2, which would also need the package extra."
+path = "Cargo.lock"
+outcome = "refused"
+code = "cargo.R3"
