@@ -1,6 +1,6 @@
 # 0029. Accept a one-sided retarget that no feature selection can affect (amends ADR 0008 decisions 3 and 4)
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-04
 
 ## Context
