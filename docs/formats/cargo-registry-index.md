@@ -3,8 +3,13 @@
 This document pins what the native-links proof (R15, V6 of
 [cargo-lock.md](cargo-lock.md), [ADR 0008](../adr/0008-safe-merge-and-refusal-rules-for-cargo-lock.md)
 decision 15) and rule F's dropped dependencies
-([ADR 0024](../adr/0024-accept-a-dropped-dependency-the-index-never-lists.md))
+([ADR 0024](../adr/0024-accept-a-dropped-dependency-the-index-never-lists.md),
+[ADR 0027](../adr/0027-let-m1-accept-a-dependency-the-higher-version-never-lists.md))
 read: the entry of one crate version in Cargo's local registry index cache.
+It also pins the fields that
+[ADR 0025](../adr/0025-accept-a-new-declaration-when-the-other-branch-only-adds-inert-requests.md)
+and [ADR 0026](../adr/0026-keep-the-higher-of-two-compatible-versions-the-branches-add.md)
+will read.
 Anything not pinned here is refused, never guessed.
 
 Sources, checked on 2026-11-20:
@@ -33,8 +38,9 @@ An entry is one JSON object per published version. The fields that matter:
 | `links` | The `links` key of the version's `Cargo.toml`; absent or `null` if none | The value the proof reads |
 | `yanked` | Whether the version is yanked | Ignored. It is the only field the Book says changes after publishing |
 | `v` | The index schema version; absent means 1 | A value other than 1 or 2 is refused (the cache header of section 3 says 2 is the highest this layout covers) |
-| `deps` | The version's dependencies, an array of objects | Read only by rule F (below) |
-| `features`, `features2`, `rust_version` | Features and the minimum Rust version | Not read |
+| `deps` | The version's dependencies, an array of objects | Rule F; ADRs 0025 and 0026 (below) |
+| `features`, `features2` | The version's features | ADRs 0025 and 0026 (below) |
+| `rust_version` | The minimum Rust version | Not read |
 
 A published version's `links` cannot change: the entry of a version is
 immutable apart from `yanked` (the Book; this is also what ADR 0011 and the
@@ -42,30 +48,63 @@ architecture document rely on). The `cksum` of the entry is the SHA-256 of the
 crate file the lockfile's `checksum` names, so an entry whose name, version and
 `cksum` equal the lockfile's is the entry of that exact package.
 
-### Dependency fields (rule F)
+### Dependency fields
 
-Each element of `deps` is an object. The Book gives it `name`, `req`,
-`features`, `optional`, `default_features`, `target`, `kind`, `registry` and
-`package`; for a renamed dependency `name` is the new name used in the manifest
-and `package` is the name of the crate. lockmerge reads two of these:
+Each element of `deps` is an object. For a renamed dependency `name` is the new
+name used in the manifest and `package` is the name of the crate (the Book).
 
-| Field | Meaning | Required form |
+| Field | Meaning (the Book) | Required form | Read by |
+| --- | --- | --- | --- |
+| `name` | The dependency's name in the manifest | A non-empty string | Rule F; ADRs 0025, 0026 |
+| `package` | The crate's name, for a renamed dependency | Absent, `null` or a non-empty string | Rule F; ADRs 0025, 0026 |
+| `kind` | `normal`, `build` or `dev` | Absent, `null`, `"normal"`, `"build"` or `"dev"` | Rule F; ADR 0026 |
+| `req` | The version requirement | A non-empty string | ADR 0026 |
+| `features` | The features requested of the dependency | An array of strings | ADR 0026 |
+| `default_features` | Whether the default features are requested | A boolean | ADR 0026 |
+| `optional` | Whether the dependency is optional | A boolean | ADRs 0025, 0026 |
+| `target` | The platform the dependency is for | Absent, `null` or a non-empty string | ADR 0026 |
+| `registry` | The index URL of another registry; absent means the same one | Absent, `null` or a non-empty string | ADR 0026 |
+
+The Book says `kind` is required but that a few entries of crates.io have it
+missing or `null` through bugs; both are counted like a normal dependency, which
+can only refuse more. A dependency of kind `dev` is a development dependency.
+Cargo does not propagate the development dependencies of a dependency (the Cargo
+Book, "Development dependencies"), so such an element of a registry package
+cannot produce an edge in a lockfile that uses it.
+
+**Rule F** reads `name`, `package` and `kind`, and no other field of an element.
+Every element whose kind is not `dev` counts, whatever its target, `optional`
+flag or features, so a feature has no way to need a crate that no counted
+element names. A dependency has a name if its `name` or its `package` equals it.
+Names are compared without regard to letter case or to `-` against `_`, which
+can only refuse more. A `deps` that is absent or not an array, an element that
+is not an object, or `name`, `package` or `kind` in another form (also in an
+element of kind `dev`) makes the dependencies of the record unreadable.
+
+### Feature tables
+
+| Field | Meaning (the Book) | Required form |
 | --- | --- | --- |
-| `name` | The dependency's name in the manifest | A non-empty string |
-| `package` | The crate's name, for a renamed dependency | Absent, `null` or a non-empty string |
+| `features` | Feature name to the list of what it enables | An object whose values are arrays of strings |
+| `features2` | The same, for features with the `dep:` or `?/` syntax | Absent, or an object of the same form |
 
-Every dependency counts, whatever its kind, target or `optional` flag, so a
-feature has no way to need a crate that no element names. A dependency has a
-name if its `name` or its `package` equals it. Names are compared without
-regard to letter case or to `-` against `_`, which can only refuse more. The
-other fields are not read. A `deps` that is absent or not an array, an element
-that is not an object, or a field above in another form makes the dependencies
-of the record unreadable.
+The Book says Cargo merges `features2` into `features`. A reader that asks what
+a feature enables takes the items of both tables together; one that compares two
+records compares each table with the same table. No code reads these tables or
+the fields above marked only for ADRs 0025 and 0026 yet. A field a rule reads
+that is not in its required form makes that record unusable for the rule.
 
-Checked against the 9,750 distinct records (name, version, checksum) in the
-index files saved with the benchmark cases: every `deps` was an array, every
-`name` of its 70,514 dependencies a string, and `package` absent or a string.
-`features2` holds features, not dependencies.
+### What was checked
+
+In the 9,755 distinct records (name, version, checksum) of the index files saved
+with the benchmark cases and rule fixtures: every `deps` was an array and every
+`features` an object of string arrays; `features2` was absent or of the same
+form. Of their 70,515 dependencies, every `name` and `req` was a string, every
+`features` an array of strings, every `optional` and `default_features` a
+boolean, every `target` a string or `null`, every `kind` one of `normal`,
+`build` and `dev`, `package` absent or a string, and `registry` always absent.
+A `registry` that is `null` or a string, and a `kind` that is absent or `null`,
+were not seen.
 
 ## 2. Where the entry file is (the Book)
 
@@ -153,7 +192,8 @@ match. The result is the record's `links`: a value, or none.
 
 Rule F matches a record the same way. It passes for the dropped dependency names
 only if at least one directory has a matching record, the dependencies of every
-matching record are readable (section 1), and none of them has one of the names.
+matching record are readable (section 1), and none of them has a dependency,
+other than a development dependency, with one of the names.
 A record whose `links` is not in the form of section 3 matches for neither use.
 
 ## 5. Several index directories
