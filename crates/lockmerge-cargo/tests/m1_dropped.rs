@@ -73,6 +73,25 @@ fn refused(case: &Case, index: Option<&dyn IndexCache>) -> (String, String) {
     seen.remove(0)
 }
 
+/// [`refused`], for a detail that names the branch's side of the walk and so
+/// may differ between the branch orders: the code and the first order's detail.
+fn refused_by_either_branch(case: &Case, index: Option<&dyn IndexCache>) -> (String, String) {
+    let mut seen = Vec::new();
+    for swapped in [false, true] {
+        let report = merge(case, index, swapped);
+        let Outcome::Refused(r) = report.outcome else {
+            panic!("merged: {:?}", report.applied);
+        };
+        let detail = r.facts.iter().find(|(k, _)| *k == "detail");
+        seen.push((
+            r.code.to_string(),
+            detail.map_or(String::new(), |d| d.1.clone()),
+        ));
+    }
+    assert_eq!(seen[0].0, seen[1].0);
+    seen.remove(0)
+}
+
 fn entry(case: &Case) -> Vec<u8> {
     case.index.files(PATH).remove(0)
 }
@@ -380,9 +399,11 @@ const WITHOUT_SERVER: &str = include_str!(
     "../../../tests/fixtures/rules/cargo/M1/refuse-lower-side-withdraws-a-request/sides/theirs/app/Cargo.toml"
 );
 
-/// Both branches remove `server`: the higher side was resolved without it.
+/// Both branches remove `server`: the higher side was resolved without it, so
+/// M1 does not refuse. ADR 0030 does: the higher side moved `store`, which the
+/// removed request reached, to a version the other branch lacks.
 #[test]
-fn a_removal_the_higher_side_made_too_is_accepted() {
+fn a_removal_the_higher_side_made_too_passes_m1_and_is_refused_for_features() {
     let mut case = withdrawing();
     let lock = without(&case.ours, " \"server\",\n", "");
     let text = String::from_utf8(lock).unwrap();
@@ -396,7 +417,9 @@ fn a_removal_the_higher_side_made_too_is_accepted() {
         .clone()
         .with("app/Cargo.toml", ManifestResult::Merged(app.clone().into()))
         .with_side(Role::Ours, "app/Cargo.toml", app.as_bytes());
-    merged(&case, None, &case.ours.clone());
+    let (code, detail) = refused_by_either_branch(&case, None);
+    assert_eq!(code, "cargo.FEATURES", "{detail}");
+    assert!(detail.contains("stopped asking"), "{detail}");
 }
 
 /// The lower side removes a declaration with a feature selection that leaves

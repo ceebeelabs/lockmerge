@@ -6,6 +6,7 @@ use crate::index::{self, IndexLookup};
 use crate::model::{Id, Lock, Package, compat_class};
 use crate::moves;
 use crate::parse::role_name;
+use crate::requests;
 use crate::shared::{ROLES, Shared};
 use crate::sources;
 use lockmerge_core::{
@@ -436,6 +437,10 @@ pub fn validate(draft: &Draft<Id, Package>, sh: &Shared, cx: &Context<'_>) -> Fi
         }
     }
 
+    // ADR 0030, on the merged set. It runs before the M4 proof, since it may
+    // be the first to read the manifests.
+    let met = requests::check(draft, sh, cx);
+
     // M4: a manifest the rules read had a text conflict read as two insertions.
     if !sh.kept_both().is_empty() {
         f.proofs.push(cx.proof(codes::M4, Vec::new()));
@@ -510,6 +515,11 @@ pub fn validate(draft: &Draft<Id, Package>, sh: &Shared, cx: &Context<'_>) -> Fi
             vec!["Cargo.lock".into()],
             Vec::new(),
         ));
+    }
+
+    // Only a merged set that is otherwise valid is reported against ADR 0030.
+    if f.refusals.is_empty() {
+        f.refusals.extend(met);
     }
     f
 }
