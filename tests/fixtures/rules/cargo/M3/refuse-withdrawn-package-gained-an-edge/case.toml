@@ -1,0 +1,4 @@
+source = "Hand-built reduction: a workspace of members app, cli and tool with registry crates; checksums are synthetic. Ours removes cli's only dependency on old, so old is gone; theirs changes old by giving it a new dependency, fresh. Nothing points at old in the merge, and fresh is left unused with it. ADR 0030 refuses it: ours stopped asking for old, which gained an edge on theirs only."
+path = "Cargo.lock"
+outcome = "refused"
+code = "cargo.FEATURES"

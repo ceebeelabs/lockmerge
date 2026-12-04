@@ -17,12 +17,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fresh"
-version = "1.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c0d972e7044b9f7ec96173254cb1aec8b073cab0c02d1b33e6008ec72a39f8da"
-
-[[package]]
 name = "itoa"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -33,10 +27,6 @@ name = "old"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "859913df541ca43376710e56c9cc66c82d25c8714b66ef43590f94fa1de52365"
-dependencies = [
- "fresh",
- "itoa",
-]
 
 [[package]]
 name = "tool"

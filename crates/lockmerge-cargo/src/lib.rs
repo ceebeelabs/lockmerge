@@ -45,6 +45,7 @@ mod merge;
 pub mod model;
 mod moves;
 pub mod parse;
+mod requests;
 mod rules;
 mod shared;
 mod sources;

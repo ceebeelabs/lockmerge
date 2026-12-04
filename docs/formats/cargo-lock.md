@@ -299,6 +299,13 @@ and changed on the other, and no remaining edge points to it. Merge drops it.
 Neighbor refuse case: same shape, but another package in theirs still depends
 on `old-crate`: the removal conflicts with a live edge (R5 stays).
 
+**Requests across the branches** ([ADR 0030](../adr/0030-refuse-when-one-branchs-requests-meet-what-the-other-changed.md)). A merged set that passes every other rule and check must also pass this, in the fallback too, or it is refused (`FEATURES`). Each branch is taken in turn as X and the other as S.
+
+1. *What X newly asks for.* Start from every registry or git id X has and base lacks, every target X added to a package of base, every dependency of a path package X added, and the target of every declaration or `[features]` entry X added or changed in a path manifest (a version M1 drops is not a starting point). Over every package reachable from these in X's lockfile: refuse if base has the id and S does not; if S changed its entry and the merged entry lacks a dependency of X's; or if it depends on a version M1 drops.
+2. *What X stopped asking for.* Start from every registry or git id of base that X lacks, every target X removed, and ([ADR 0032](../adr/0032-count-withdrawn-manifest-entries-as-withdrawn-requests.md), proposed) the targets of every declaration or `[features]` entry X removed or changed other than in the version requirement. Over every package reachable from these in base, crates M1 settles aside: refuse if S moved it to a new id X lacks, or it gained an edge only on S.
+
+A package that joins or leaves the workspace counts with all its dependencies. The manifests are read only if walking from every dependency of every path package would refuse; if one is then unreadable, the refusal is R14.
+
 ### 4.3 Validation of the merged set (all must hold)
 
 - V1. No duplicate (name, version, source).
