@@ -265,11 +265,10 @@ fn group_for(sh: &Shared, cx: &Context<'_>, key: &CrateKey<'_>) -> Result<Group,
             others_differ = true;
         }
     }
-    // A weak feature of one branch can meet an activation of the other and
-    // need a package neither locked. So when other packages differ, the lower
-    // side may change nothing that the higher side did not resolve too: every
-    // registry and git package merged is then as the higher side has it
-    // (ADR 0029).
+    // A feature request of one branch is resolved only against its own
+    // versions (ADR 0030). So when other packages differ, the lower side may
+    // change nothing that the higher side did not resolve too: every registry
+    // and git package merged is then as the higher side has it (ADR 0031).
     if others_differ {
         let low_role = if high_role == Role::Ours {
             Role::Theirs

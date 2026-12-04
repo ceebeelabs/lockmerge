@@ -224,7 +224,7 @@ fn one_listed_name_among_several_dropped_is_refused() {
 }
 
 // Only dependents are compared (ADR 0027), and other differences must come
-// from the higher side (ADR 0029). Each case below starts from the M1 accept
+// from the higher side (ADR 0031). Each case below starts from the M1 accept
 // fixture, where both branches bump `serde`, and adds registry packages below
 // `itoa`, which has no edge into `serde`.
 
