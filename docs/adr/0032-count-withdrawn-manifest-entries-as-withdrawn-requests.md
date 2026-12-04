@@ -1,6 +1,6 @@
 # 0032. Count removed and changed manifest entries as withdrawn requests (amends ADR 0030 decision 2)
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-04
 
 ## Context
