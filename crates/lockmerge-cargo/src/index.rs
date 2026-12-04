@@ -1,6 +1,6 @@
 //! Pure functions over the bytes of Cargo's registry index cache, for the
 //! native-links proof (R15, V6) and for a dependency a new version dropped
-//! (rule F, ADR 0024). The layout read here is pinned in
+//! (rule F, ADRs 0024 and 0027). The layout read here is pinned in
 //! `docs/formats/cargo-registry-index.md`; anything not pinned there is
 //! refused, never guessed. No I/O: `lockmerge-env` reads the files.
 
@@ -129,10 +129,11 @@ impl Record<'_> {
         })
     }
 
-    /// Every name the record's dependencies go by: the `name` of each and,
-    /// for a renamed one, its `package`. All kinds, optional and
-    /// target-specific ones included. A `deps` that is not read exactly is
-    /// refused as a whole.
+    /// Every name that the record's dependencies other than development
+    /// dependencies go by: the `name` of each and, for a renamed one, its
+    /// `package`. Normal and build dependencies, optional and target-specific
+    /// ones included. A `deps` that is not read exactly, development
+    /// dependencies included, is refused as a whole.
     pub fn dependency_names(&self) -> Result<BTreeSet<String>, EntryError> {
         let Ok(Value::Object(o)) = serde_json::from_str::<Value>(self.json) else {
             return bad("the JSON is not an object");
@@ -145,16 +146,25 @@ impl Record<'_> {
             let Value::Object(d) = dep else {
                 return bad("a dependency is not an object");
             };
-            match d.get("name") {
-                Some(Value::String(s)) if !s.is_empty() => names.insert(s.clone()),
+            let name = match d.get("name") {
+                Some(Value::String(s)) if !s.is_empty() => s,
                 _ => return bad("the `name` of a dependency is not a non-empty string"),
             };
-            match d.get("package") {
-                None | Some(Value::Null) => {}
-                Some(Value::String(s)) if !s.is_empty() => {
-                    names.insert(s.clone());
-                }
+            let package = match d.get("package") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(s)) if !s.is_empty() => Some(s),
                 _ => return bad("the `package` of a dependency is not a non-empty string"),
+            };
+            let development = match d.get("kind") {
+                None | Some(Value::Null) => false,
+                Some(Value::String(s)) if s == "normal" || s == "build" => false,
+                Some(Value::String(s)) if s == "dev" => true,
+                _ => return bad("the `kind` of a dependency is not `normal`, `build` or `dev`"),
+            };
+            // Cargo does not propagate the development dependencies of a
+            // dependency, so one cannot produce an edge.
+            if !development {
+                names.extend([Some(name), package].into_iter().flatten().cloned());
             }
         }
         Ok(names)
@@ -219,8 +229,9 @@ fn folded(name: &str) -> String {
     name.to_ascii_lowercase().replace('_', "-")
 }
 
-/// Proves that the index entry of `name` `version` lists none of the crates in
-/// `dropped` as a dependency (ADR 0024), or says why that is not proven. An
+/// Proves that the index entry of `name` `version`, a registry package, lists
+/// none of the crates in `dropped` as a dependency that could produce an edge
+/// (ADRs 0024 and 0027), or says why that is not proven. An
 /// entry must match as for [`lookup`], every matching record's dependencies
 /// must be read exactly, and none may go by a dropped name. Names are compared
 /// folded, which can only refuse more.

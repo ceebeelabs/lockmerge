@@ -309,7 +309,7 @@ on `old-crate`: the removal conflicts with a live edge (R5 stays).
 
 - R1. Any input fails to parse, has no `version` key or a version other than 3 or 4, or the three versions differ.
 - R2. Same id, different checksum.
-- R3. Both sides bumped the same package to different versions **and** M1 does not apply (different compatibility class, prerelease, M1 condition a or b fails, manifests missing where needed).
+- R3. Both sides bumped the same package to different versions **and** M1 does not apply (different compatibility class, prerelease, M1 condition a, b or e, rule F or the comparison of the shared dependents fails, manifests missing where needed).
 - R4. Dangling edge in the merged set (the cargo#2302 shape): ours bumps serde 100 to 101, theirs adds `foo` with an edge to serde 100, and M1 does not prove `foo` against 101.
 - R5. Package removed on one side and changed on the other, unless M3 applies.
 - R6. A path package whose edges both sides changed, unless M2 applies. Also when manifests are unavailable.

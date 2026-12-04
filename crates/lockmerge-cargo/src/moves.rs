@@ -241,7 +241,8 @@ fn group_for(sh: &Shared, cx: &Context<'_>, key: &CrateKey<'_>) -> Result<Group,
         }
     }
     // The dependents the two sides share differ only in their edges into the
-    // crate, so taking the higher side's loses nothing.
+    // crate, so taking the higher side's loses nothing. Any other package is
+    // left to the per-id rules (ADR 0027).
     let rest = |edges: &BTreeSet<Id>| -> BTreeSet<Id> {
         edges
             .iter()
@@ -252,6 +253,7 @@ fn group_for(sh: &Shared, cx: &Context<'_>, key: &CrateKey<'_>) -> Result<Group,
     for (x, xo) in &sh.models[1].packages {
         if let Some(xt) = sh.models[2].packages.get(x)
             && !x.is_path()
+            && xo.edges.iter().chain(&xt.edges).any(|e| e == o || e == t)
             && rest(&xo.edges) != rest(&xt.edges)
         {
             return Err(Fail::Rule(format!(
@@ -261,16 +263,21 @@ fn group_for(sh: &Shared, cx: &Context<'_>, key: &CrateKey<'_>) -> Result<Group,
         }
     }
 
-    // F: the higher entry keeps every dependency name any entry has.
+    // F: the higher entry keeps every dependency name any entry has, unless
+    // the higher version's index entry cannot produce it (ADR 0027).
     let mut wanted: BTreeSet<&str> = BTreeSet::new();
     for (m, id) in [(0, b), (1, o), (2, t)] {
         wanted.extend(names(&sh.models[m].packages[id].edges));
     }
     let have = names(&high_model.packages[high].edges);
-    if let Some(missing) = wanted.difference(&have).next() {
-        return Err(Fail::Rule(format!(
-            "{high} lacks the dependency {missing} that another version has"
-        )));
+    let dropped: BTreeSet<&str> = wanted.difference(&have).copied().collect();
+    if let Some(missing) = dropped.first() {
+        let sum = high_model.packages[high].checksum.as_deref();
+        never_listed(cx, high, sum, &dropped).map_err(|why| {
+            Fail::Rule(format!(
+                "{high} lacks the dependency {missing} that another version has: {why}"
+            ))
+        })?;
     }
 
     // e: the merged manifests request the features the higher side was
@@ -491,9 +498,9 @@ fn one_sided_move(
     }
 
     // F: the new entry keeps every dependency name of the old one, unless the
-    // new version of a registry crate never lists it (ADR 0024). The other
-    // branch left the old version in place, and must not have changed what it
-    // depends on: that change (a feature enabled there) would be lost.
+    // new version of a registry crate never lists it (ADRs 0024 and 0027).
+    // The other branch left the old version in place, and must not have changed
+    // what it depends on: that change (a feature enabled there) would be lost.
     let other_entry = sh.models[if role == Role::Ours { 2 } else { 1 }]
         .packages
         .get(b);
@@ -633,9 +640,10 @@ fn coverage(
     Ok(())
 }
 
-/// F's exception (ADR 0024): the index entry of the registry package `id`, as
-/// locked, lists none of the `dropped` crates, so no feature selection can need
-/// them. The reason if the cache does not prove it.
+/// F's exception (ADRs 0024 and 0027): the index entry of the registry package
+/// `id`, as locked, lists none of the `dropped` crates other than for
+/// development, so no feature selection can need them. The reason if the cache
+/// does not prove it.
 fn never_listed(
     cx: &Context<'_>,
     id: &Id,
