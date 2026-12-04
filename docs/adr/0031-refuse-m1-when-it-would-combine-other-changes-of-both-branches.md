@@ -1,6 +1,6 @@
 # 0031. Refuse M1 when it would combine other changes of both branches (amends ADR 0027 decision 3)
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-04
 
 ## Context
