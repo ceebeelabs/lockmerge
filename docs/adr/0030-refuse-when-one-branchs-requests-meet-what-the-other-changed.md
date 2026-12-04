@@ -25,10 +25,12 @@ Case 1 passes through ADR 0016 decision 3: its reason, that a new plain declarat
 
 The comparisons stay. A merge must also pass this check, in the fallback too, and is otherwise refused with `FEATURES`. If a starting point depends on a manifest that cannot be read, the merge is refused. Take each branch in turn as X and the other as S.
 
-1. **What X newly asks for.** Start from every registry or git id X has and base lacks, every target X added to a package of base, and the target of every declaration or `[features]` entry that X added or changed in a path manifest. For every package reachable from these in X's lockfile: if S changed or removed it, the merged entry must still have every dependency id X's entry has. A version that M1 drops is not a starting point; reaching it from one refuses.
+1. **What X newly asks for.** Start from every registry or git id X has and base lacks, every target X added to a package of base, and the target of every declaration or `[features]` entry that X added or changed in a path manifest. Check each starting point and every package reachable from it in X's lockfile, by full id. If base has that id and S does not, refuse: S removed it or moved it to another version, and nothing proves that X's requests hold on what replaced it. If S changed the entry under the same id, the merged entry must still have every dependency id X's entry has, version and source included. A version that M1 drops is not a starting point; reaching it from one refuses.
+
+   In cases 1 and 2, X's `client` points to `store` 1.0.0 and the merged `client` to 1.0.1, and X's `store` 1.0.0 is gone on S. Either one refuses. That the new `store` entry lacks no dependency X's old one had proves nothing: 1.0.1 may need more for the same feature.
 2. **What X stopped asking for.** Start from every registry or git id of base that X lacks and every target X removed. No package reachable from these in base may have been moved by S to a new id that X lacks, or have gained an edge only on S. A crate M1 settles, which both branches moved, does not count.
 
-The argument: by the union property above, a request is fully resolved by its branch if every package it travels through keeps that branch's targets; extra edges are the other branch's own requests. A withdrawn request can leave a stale edge only on a package it reached.
+The argument: by the union property above, a request is fully resolved by its branch if every package it reaches keeps that branch's version and targets; extra edges are the other branch's own requests. A withdrawn request can leave a stale edge only on a package it reached.
 
 No separate weak-feature check is added.
 
@@ -44,7 +46,7 @@ No separate weak-feature check is added.
 ## Consequences
 
 - **Until this or another fix is implemented, lockmerge can write a wrong lockfile.**
-- Measured with a throwaway implementation: the three examples are refused in both orders; the real corpus keeps its 10 resolved cases and the agent corpus its 44, with the same regressions. It left out the manifest starting points of condition 1 and the refusal for unreadable manifests, so the real cost can be higher. It was not measured together with ADR 0029.
+- Measured with a throwaway implementation: the three examples are refused in both orders; the real corpus keeps its 10 resolved cases and the agent corpus its 44, with the same regressions. It left out the manifest starting points of condition 1 and the refusal for unreadable manifests, and did not check path packages the walk reaches, so the real cost can be higher. It was not measured together with ADR 0029.
 - Merges that were correct are refused when the walk meets a change that features would not in fact affect.
 - The argument depends on Cargo resolving weak features as strong ones. If a Cargo release stops doing that ([rust-lang/cargo#10801](https://github.com/rust-lang/cargo/issues/10801), cited from memory and not checked), weak features must be revisited.
 - ADR 0025 stays valid: its conditions are stricter than this check needs. Its context says a weak feature met by the other branch's activation can add an edge neither lockfile has; for `Cargo.lock` that is not so in Cargo 1.96.0.
