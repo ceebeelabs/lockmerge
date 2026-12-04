@@ -67,4 +67,4 @@ change (YYYY-MM-DD).
 | [0027](0027-let-m1-accept-a-dependency-the-higher-version-never-lists.md) | Let M1 accept a dependency the higher version cannot have, and compare only its dependents (amends ADR 0008 decision 4 and ADR 0024) | Accepted |
 | [0028](0028-keep-refusing-two-different-declarations-of-one-dependency.md) | Keep refusing two different declarations of one dependency (confirms ADR 0008 decision 5 and ADR 0019) | Accepted |
 | [0029](0029-accept-a-retarget-that-no-feature-selection-can-affect.md) | Accept a one-sided retarget that no feature selection can affect (amends ADR 0008 decisions 3 and 4) | Accepted |
-| [0030](0030-refuse-when-one-branchs-requests-meet-what-the-other-changed.md) | Refuse when one branch's feature requests meet what the other changed (amends ADR 0008 decision 4, ADR 0016 decision 3 and ADR 0020 decision 2) | Proposed |
+| [0030](0030-refuse-when-one-branchs-requests-meet-what-the-other-changed.md) | Refuse when one branch's feature requests meet what the other changed (amends ADR 0008 decision 4, ADR 0016 decision 3 and ADR 0020 decision 2) | Accepted |

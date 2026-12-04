@@ -1,6 +1,6 @@
 # 0030. Refuse when one branch's feature requests meet what the other changed (amends ADR 0008 decision 4, ADR 0016 decision 3 and ADR 0020 decision 2)
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-04
 
 ## Context
