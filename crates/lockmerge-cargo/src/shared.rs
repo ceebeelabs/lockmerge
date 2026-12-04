@@ -3,7 +3,9 @@
 //! them), the both-sides-bumped groups the envelope proved (M1) and the
 //! removals pending for the prune step (M3).
 
-use crate::find::{Found, Side, check_patch, covers_combined, find_with, read_side};
+use crate::find::{
+    Found, Side, check_patch, covers_combined, find_with, keeps_declarations, read_side,
+};
 use crate::manifest::Unread;
 use crate::model::{Id, Lock};
 use crate::sources::SourceMove;
@@ -173,6 +175,17 @@ impl Shared {
     /// features, and the check holds.
     pub fn covers(&self, role: Role, cx: &Context<'_>) -> Result<(), Fail> {
         self.covers_as(role, cx)
+    }
+
+    /// The merged manifests lack no declaration that `role`'s manifests have
+    /// (ADR 0031). [`Shared::covers`] lets the other branch remove one.
+    pub fn keeps_declarations(&self, role: Role, cx: &Context<'_>) -> Result<(), Fail> {
+        if self.path_ids().is_empty() {
+            return Ok(());
+        }
+        let found = self.found(cx)?;
+        let side = self.side(role, cx)?;
+        keeps_declarations(found, side).map_err(Fail::Rule)
     }
 
     /// Coverage for a merge that combines both branches' changes (M2).

@@ -1,6 +1,7 @@
-//! Rule F's exception (ADR 0024): a one-sided bump may drop a dependency that
-//! the new version's index entry never lists. Each variant starts from the F
-//! accept fixture, where `fastrand` 2.0.0 drops `instant`.
+//! Rule F's exception (ADR 0024, amended by ADR 0027): a one-sided bump may
+//! drop a dependency that the new version's index entry never lists, other
+//! than as a development dependency. Each variant starts from the F accept
+//! fixture, where `fastrand` 2.0.0 drops `instant`.
 
 use lockmerge_core::testkit::{Case, FakeIndex};
 use lockmerge_core::{Context, IndexCache, Inputs, Outcome, Report};
@@ -129,8 +130,16 @@ fn a_name_the_new_entry_still_lists_in_any_form_is_refused() {
             "target-specific",
             r#"{"name":"instant","target":"cfg(unix)"}"#,
         ),
-        ("dev", r#"{"name":"instant","kind":"dev"}"#),
+        ("a null kind", r#"{"name":"instant","kind":null}"#),
         ("build", r#"{"name":"instant","kind":"build"}"#),
+        (
+            "a target that never matches",
+            r#"{"name":"instant","target":"cfg(any())"}"#,
+        ),
+        (
+            "renamed from the name, as a build dependency",
+            r#"{"name":"clock","package":"instant","kind":"build"}"#,
+        ),
         (
             "renamed from the name",
             r#"{"name":"clock","package":"instant"}"#,
@@ -143,6 +152,25 @@ fn a_name_the_new_entry_still_lists_in_any_form_is_refused() {
     ] {
         let why = refused_with(&[with_dependency(&file, dep)]);
         assert!(why.contains("still lists"), "{what}: {why}");
+    }
+}
+
+#[test]
+fn a_name_listed_only_as_a_development_dependency_may_be_dropped() {
+    let case = accept();
+    for dep in [
+        r#"{"name":"instant","kind":"dev"}"#,
+        r#"{"name":"instant","kind":"dev","optional":true,"target":"cfg(unix)"}"#,
+        r#"{"name":"clock","package":"instant","kind":"dev"}"#,
+    ] {
+        let index = FakeIndex::new().with(DIR, PATH, &with_dependency(&entry(&case), dep));
+        for swapped in [false, true] {
+            let report = merge(&case, Some(&index), swapped);
+            let Outcome::Clean(bytes) = report.outcome else {
+                panic!("{dep}: {:?}", report.outcome);
+            };
+            assert_eq!(Some(bytes.into_bytes()), case.expected, "{dep}");
+        }
     }
 }
 
@@ -209,6 +237,13 @@ fn dependencies_that_are_not_read_exactly_are_refused() {
         r#"{"name":""}"#,
         r#"{"name":"a","package":1}"#,
         r#"{"name":"a","package":""}"#,
+        r#"{"name":"a","kind":"proc-macro"}"#,
+        r#"{"name":"a","kind":"Dev"}"#,
+        r#"{"name":"a","kind":""}"#,
+        r#"{"name":"a","kind":1}"#,
+        // A development dependency is ignored only once it is read exactly.
+        r#"{"kind":"dev"}"#,
+        r#"{"name":"a","package":1,"kind":"dev"}"#,
     ] {
         bad.push(with_dependency(&file, dep));
     }

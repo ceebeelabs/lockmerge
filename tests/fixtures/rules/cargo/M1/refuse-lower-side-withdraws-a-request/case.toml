@@ -1,0 +1,4 @@
+source = "Hand-built, all synthetic (names and checksums): server requests client/extra, which client forwards to store/x; x is empty in store 1.0.0 and enables the optional codec in 1.0.1. Ours bumps a to 1.0.2 and store to 1.0.1, locking codec. Theirs bumps a to 1.0.1 and removes server. Merging both would keep codec with nothing requesting client/extra."
+path = "Cargo.lock"
+outcome = "refused"
+code = "cargo.R3"

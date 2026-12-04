@@ -319,6 +319,35 @@ pub fn covers(
     covers_with(found, side, base, side_names, None)
 }
 
+/// The merged manifests have a declaration wherever the side's have one: the
+/// other branch withdrew no request the side was resolved with (ADR 0031).
+pub fn keeps_declarations(found: &Found, side: &Side) -> Result<(), Mismatch> {
+    let root_path = manifest_path(&found.root_dir).map_err(|e| e.0)?;
+    let mut paths: BTreeMap<&str, &Manifest> = BTreeMap::new();
+    paths.insert(root_path.as_str(), &found.root);
+    for (path, m) in found.packages.values() {
+        paths.insert(path.as_str(), m);
+    }
+    for (path, merged) in paths {
+        let Some(own) = side.manifests.get(path) else {
+            return Err(format!("{path} is not in the side's manifests"));
+        };
+        let merged = merged.selection();
+        if let Some(k) = own
+            .selection()
+            .decls
+            .keys()
+            .find(|k| !merged.decls.contains_key(*k))
+        {
+            return Err(format!(
+                "other packages differ between the branches, and the declaration of {} in {path} is removed",
+                k.2
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// [`covers`] for a merge that combines both branches' changes to a path
 /// package (M2). The combination is compared with each branch's manifests in
 /// turn: no feature table, membership, resolver, edition or feature selection

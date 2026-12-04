@@ -24,9 +24,10 @@
 //!   `docs/formats/cargo-registry-index.md`) when each side added different
 //!   registry crates. A git or path package among the added ones, an absent
 //!   cache or an entry not read exactly is refused with R15.
-//! - Rule F reads the same cache when a one-sided bump of a registry crate
-//!   drops a dependency, and accepts it only if the new version's entry never
-//!   lists it (ADR 0024); otherwise it refuses with `FEATURES`.
+//! - Rule F reads the same cache when a one-sided or M1 bump of a registry
+//!   crate drops a dependency, and accepts it only if the entry of the new or
+//!   higher version lists it at most as a development dependency (ADRs 0024
+//!   and 0027); otherwise it refuses with `FEATURES`, or in M1 with R3.
 //!
 //! [`Format::diagnose`] lists every refusal a case would get instead of the
 //! first, for the benchmark only; it never produces a merged lockfile.
