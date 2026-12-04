@@ -1,0 +1,4 @@
+source = "The accept case accept-higher-of-two-added-versions with one edit by hand: in the index record of md-5 0.11.0 the requirement of its normal dependency digest is =0.11.2 instead of ^0.11."
+path = "Cargo.lock"
+outcome = "refused"
+code = "cargo.R8"

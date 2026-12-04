@@ -6,8 +6,9 @@
 use crate::find::{
     Found, Side, check_patch, covers_combined, find_with, keeps_declarations, read_side,
 };
+use crate::higher::Kept;
 use crate::manifest::Unread;
-use crate::model::{Id, Lock};
+use crate::model::{CompatKey, Id, Lock};
 use crate::sources::SourceMove;
 use lockmerge_core::{Context, Role};
 use semver::Version;
@@ -55,6 +56,10 @@ pub struct Shared {
     sides: [OnceCell<Result<Side, Unread>>; 3],
     reach: OnceCell<[BTreeSet<Id>; 3]>,
     pub groups: RefCell<Vec<Group>>,
+    /// The pairs of added versions of which rule M5 keeps the higher.
+    pub kept: RefCell<Vec<Kept>>,
+    /// Why M5 does not apply to other such pairs, for the R8 refusal.
+    pub unkept: RefCell<BTreeMap<CompatKey, String>>,
     /// The one-sided source changes whose lockfile conditions hold (R12).
     pub source_moves: RefCell<Vec<SourceMove>>,
     /// Packages removed on one side and changed on the other that M3 may
@@ -89,6 +94,8 @@ impl Shared {
             sides: [OnceCell::new(), OnceCell::new(), OnceCell::new()],
             reach: OnceCell::new(),
             groups: RefCell::new(Vec::new()),
+            kept: RefCell::new(Vec::new()),
+            unkept: RefCell::new(BTreeMap::new()),
             source_moves: RefCell::new(Vec::new()),
             pending: RefCell::new(BTreeSet::new()),
             links_proof: Cell::new(false),
@@ -162,7 +169,8 @@ impl Shared {
         }
     }
 
-    fn side(&self, role: Role, cx: &Context<'_>) -> Result<&Side, Fail> {
+    /// `role`'s own manifests of the path packages.
+    pub fn side(&self, role: Role, cx: &Context<'_>) -> Result<&Side, Fail> {
         let found = self.found(cx)?;
         self.sides[index(role)]
             .get_or_init(|| read_side(found, role, cx))
@@ -235,6 +243,20 @@ impl Shared {
                 && closure(mine, name) == closure(adder, name)
         };
         covers_combined(found, side, base, &names, &identical).map_err(Fail::Rule)
+    }
+
+    /// `edges` with every version M5 drops read as the one it keeps.
+    pub fn repointed(&self, edges: &BTreeSet<Id>) -> BTreeSet<Id> {
+        let kept = self.kept.borrow();
+        edges
+            .iter()
+            .map(|e| {
+                kept.iter()
+                    .find(|k| k.low == *e)
+                    .map_or(e, |k| &k.high)
+                    .clone()
+            })
+            .collect()
     }
 
     /// Per input, the packages reachable from its path packages.

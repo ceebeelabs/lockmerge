@@ -2,7 +2,7 @@
 //! the first half of M3) and the removals after the per-key pass (M1's lower
 //! version, M3), `docs/formats/cargo-lock.md` section 4.2.
 
-use crate::codes::{self, M1, M2, M3};
+use crate::codes::{self, M1, M2, M3, M5};
 use crate::manifest::{Decl, Source, dir_of};
 use crate::model::{Id, Package};
 use crate::shared::{Shared, admits, names, targets};
@@ -251,7 +251,7 @@ fn to_set(ids: &BTreeSet<&Id>) -> BTreeSet<Id> {
 }
 
 /// Removals after the per-key pass: the lower version of each crate both sides
-/// bumped (M1), then M3: packages removed on one side and changed on the other
+/// bumped (M1) or added (M5), then M3: packages removed on one side and changed on the other
 /// that nothing points at any more, and the dependencies they leave unused.
 pub fn prune(sh: &Shared, draft: &Draft<Id, Package>, cx: &Context<'_>) -> Vec<Removal<Id>> {
     let mut out: Vec<Removal<Id>> = Vec::new();
@@ -262,6 +262,15 @@ pub fn prune(sh: &Shared, draft: &Draft<Id, Package>, cx: &Context<'_>) -> Vec<R
             out.push(Removal {
                 key: g.low.clone(),
                 proof: cx.proof(M1, vec![("kept", g.high.to_string())]),
+            });
+        }
+    }
+    for k in sh.kept.borrow().iter() {
+        if draft.contains_key(&k.low) {
+            removed.insert(k.low.clone());
+            out.push(Removal {
+                key: k.low.clone(),
+                proof: cx.proof(M5, vec![("kept", k.high.to_string())]),
             });
         }
     }

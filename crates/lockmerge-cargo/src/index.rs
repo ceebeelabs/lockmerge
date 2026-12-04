@@ -1,11 +1,11 @@
 //! Pure functions over the bytes of Cargo's registry index cache, for the
-//! native-links proof (R15, V6) and for a dependency a new version dropped
-//! (rule F, ADRs 0024 and 0027). The layout read here is pinned in
+//! native-links proof (R15, V6), for a dependency a new version dropped (rule
+//! F, ADRs 0024 and 0027) and for comparing two versions (rule M5, ADR 0026). The layout read here is pinned in
 //! `docs/formats/cargo-registry-index.md`; anything not pinned there is
 //! refused, never guessed. No I/O: `lockmerge-env` reads the files.
 
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The directory of an index directory that holds the cached entry files.
 pub const CACHE_DIR: &str = ".cache";
@@ -169,6 +169,169 @@ impl Record<'_> {
         }
         Ok(names)
     }
+}
+
+/// The keys of a dependency element that rule M5 compares.
+const DEPENDENCY_KEYS: [&str; 9] = [
+    "name",
+    "package",
+    "req",
+    "features",
+    "default_features",
+    "optional",
+    "target",
+    "kind",
+    "registry",
+];
+
+/// One dependency other than a development dependency, with every field the
+/// format document lists.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Dependency {
+    pub name: String,
+    pub package: Option<String>,
+    pub req: String,
+    pub features: Vec<String>,
+    pub default_features: bool,
+    pub optional: bool,
+    pub target: Option<String>,
+    /// A build dependency; otherwise a normal one.
+    pub build: bool,
+    pub registry: Option<String>,
+}
+
+impl Dependency {
+    /// Whether this is a dependency on the crate `name`.
+    pub fn is_on(&self, name: &str) -> bool {
+        folded(self.package.as_deref().unwrap_or(&self.name)) == folded(name)
+    }
+}
+
+/// What an index entry says about a version besides its identity (rule M5).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Description {
+    pub links: Option<String>,
+    pub features: BTreeMap<String, Vec<String>>,
+    pub features2: BTreeMap<String, Vec<String>>,
+    /// Sorted, repeats kept; development dependencies are left out.
+    pub dependencies: Vec<Dependency>,
+}
+
+fn strings(v: &Value) -> Option<Vec<String>> {
+    v.as_array()?
+        .iter()
+        .map(|i| i.as_str().map(str::to_string))
+        .collect()
+}
+
+fn feature_table(v: &Value) -> Option<BTreeMap<String, Vec<String>>> {
+    v.as_object()?
+        .iter()
+        .map(|(k, v)| Some((k.clone(), strings(v)?)))
+        .collect()
+}
+
+/// One element of `deps`; `None` for a development dependency.
+fn dependency(d: &Value) -> Result<Option<Dependency>, EntryError> {
+    let Value::Object(d) = d else {
+        return bad("a dependency is not an object");
+    };
+    let optional_text = |key: &str| match d.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) if !s.is_empty() => Ok(Some(s.clone())),
+        _ => bad(&format!(
+            "the `{key}` of a dependency is not a non-empty string"
+        )),
+    };
+    let text = |key: &str| match optional_text(key)? {
+        Some(s) => Ok(s),
+        None => bad(&format!("a dependency has no `{key}`")),
+    };
+    let flag = |key: &str| match d.get(key) {
+        Some(Value::Bool(b)) => Ok(*b),
+        _ => bad(&format!("the `{key}` of a dependency is not a boolean")),
+    };
+    let name = text("name")?;
+    let package = optional_text("package")?;
+    let build = match d.get("kind") {
+        None | Some(Value::Null) => false,
+        Some(Value::String(s)) if s == "normal" => false,
+        Some(Value::String(s)) if s == "build" => true,
+        Some(Value::String(s)) if s == "dev" => return Ok(None),
+        _ => return bad("the `kind` of a dependency is not `normal`, `build` or `dev`"),
+    };
+    if let Some(key) = d.keys().find(|k| !DEPENDENCY_KEYS.contains(&k.as_str())) {
+        return bad(&format!("a dependency has the key `{key}`"));
+    }
+    let Some(features) = d.get("features").and_then(strings) else {
+        return bad("the `features` of a dependency is not an array of strings");
+    };
+    Ok(Some(Dependency {
+        name,
+        package,
+        req: text("req")?,
+        features,
+        default_features: flag("default_features")?,
+        optional: flag("optional")?,
+        target: optional_text("target")?,
+        build,
+        registry: optional_text("registry")?,
+    }))
+}
+
+impl Record<'_> {
+    /// The description rule M5 compares, read as the format document says.
+    pub fn description(&self) -> Result<Description, EntryError> {
+        let links = self.summary()?.links;
+        let Ok(Value::Object(o)) = serde_json::from_str::<Value>(self.json) else {
+            return bad("the JSON is not an object");
+        };
+        let Some(features) = o.get("features").and_then(feature_table) else {
+            return bad("`features` is not an object of string arrays");
+        };
+        let features2 = match o.get("features2") {
+            None => BTreeMap::new(),
+            Some(v) => match feature_table(v) {
+                Some(t) => t,
+                None => return bad("`features2` is not an object of string arrays"),
+            },
+        };
+        let Some(Value::Array(deps)) = o.get("deps") else {
+            return bad("`deps` is not an array");
+        };
+        let mut dependencies = Vec::new();
+        for d in deps {
+            dependencies.extend(dependency(d)?);
+        }
+        dependencies.sort();
+        Ok(Description {
+            links,
+            features,
+            features2,
+            dependencies,
+        })
+    }
+}
+
+/// The one description of `name` `version` that every matching record has, or
+/// why there is none.
+pub fn describe(
+    files: &[Vec<u8>],
+    name: &str,
+    version: &str,
+    cksum: &str,
+) -> Result<Description, String> {
+    let mut found: Option<Description> = None;
+    for (record, _) in matching(files, name, version, cksum) {
+        let d = record
+            .description()
+            .map_err(|e| format!("the index entry is not read: {}", e.0))?;
+        if found.as_ref().is_some_and(|f| *f != d) {
+            return Err("index directories disagree on the entry".into());
+        }
+        found = Some(d);
+    }
+    found.ok_or_else(|| NO_ENTRY.into())
 }
 
 /// What the cache says about one registry package.

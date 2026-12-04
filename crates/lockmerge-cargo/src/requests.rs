@@ -55,7 +55,8 @@ pub(crate) fn check(draft: &Draft<Id, Package>, sh: &Shared, cx: &Context<'_>) -
     let walk = |x: Role, s: Role, starts: &Starts| -> Option<Met> {
         let [base, mine, other] = [Role::Base, x, s].map(|r| sh.model(r));
         let m1 = M1::of(sh);
-        newly_asked(base, mine, other, &merged, &m1, &starts.new)
+        let m5 = |edges: &BTreeSet<Id>| sh.repointed(edges);
+        newly_asked(base, mine, other, &merged, &m1, &m5, &starts.new)
             .or_else(|| withdrawn(base, mine, other, &m1, &starts.gone))
     };
     let facts = |x: Role| vec![("branch", role_name(x).to_string())];
@@ -199,13 +200,15 @@ fn path_targets(lock: &Lock) -> BTreeSet<Id> {
 
 /// Condition 1. No package reachable in X from a starting point may be one
 /// that base has and S lacks, or one that S changed whose merged entry lacks a
-/// dependency of X's entry, or a version M1 drops.
+/// dependency of X's entry (`m5` reads a version M5 drops as the one it keeps),
+/// or a version M1 drops.
 fn newly_asked(
     base: &Lock,
     x: &Lock,
     s: &Lock,
     merged: &BTreeMap<&Id, &Package>,
     m1: &M1,
+    m5: &dyn Fn(&BTreeSet<Id>) -> BTreeSet<Id>,
     starts: &BTreeSet<Id>,
 ) -> Option<Met> {
     let mut seen: BTreeSet<&Id> = BTreeSet::new();
@@ -243,7 +246,7 @@ fn newly_asked(
             && before.unwrap_or(mine) != theirs
             && !merged
                 .get(id)
-                .is_some_and(|m| mine.edges.is_subset(&m.edges))
+                .is_some_and(|m| m5(&mine.edges).is_subset(&m.edges))
         {
             return met(format!(
                 "this branch newly asks for {id}, which the other branch changed, and the merged entry lacks a dependency this branch resolved"
@@ -582,7 +585,7 @@ mod tests {
         let lost = lock(&[(&a, &[&b]), (&b, &[]), (&c, &[])]);
         let run = |base: &Lock, s: &Lock, merged: &Lock| {
             let merged: BTreeMap<&Id, &Package> = merged.packages.iter().collect();
-            newly_asked(base, &x, s, &merged, NONE, &starts).map(|m| m.id)
+            newly_asked(base, &x, s, &merged, NONE, &Clone::clone, &starts).map(|m| m.id)
         };
         assert_eq!(run(&base, &same, &lost), None);
         // The other branch changed `b` from base's `b -> c` to no dependency.

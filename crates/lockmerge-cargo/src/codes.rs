@@ -60,6 +60,7 @@ pub const M1: &str = "cargo.M1";
 pub const M2: &str = "cargo.M2";
 pub const M3: &str = "cargo.M3";
 pub const M4: &str = "cargo.M4";
+pub const M5: &str = "cargo.M5";
 pub const B1: &str = "cargo.B1";
 pub const C: &str = "cargo.C";
 pub const D: &str = "cargo.D";
@@ -102,6 +103,12 @@ pub static RULES: &[RuleDef] = &[
             "Cargo.toml has a merge conflict; the merged Cargo.lock assumes both added dependencies are kept.",
         ),
         adr: "0019",
+    },
+    RuleDef {
+        id: M5,
+        summary: "Each branch added a different compatible version of a registry crate base lacks: keep the higher one when the lower one's dependents admit it, the index describes both alike and nothing new is requested.",
+        notice: None,
+        adr: "0026",
     },
     RuleDef {
         id: B1,

@@ -282,10 +282,12 @@ removes L and writes every edge into L as an edge into H, only if **all** hold:
 7. *Nothing new is requested.*
    - Every package of S_H's lockfile is in the merged set as S_H has it. A path
      package may gain edges into the packages D below.
-   - S_L's manifests differ from base's, in what they select, only by added
+   - The merged manifests differ from S_H's, in what they select, only by added
      plain registry declarations (no `features`, default features on, not
      optional), each of a package D that the declaring package depends on, with
-     a requirement D satisfies. Version requirements are not part of the
+     a requirement D satisfies. So S_L adds no other declaration, changes no
+     `[features]` entry and removes nothing that S_H keeps; what both branches
+     declare alike is S_H's own. Version requirements are not part of the
      selection.
    - Each other package D of the merged set is a registry package that base and
      S_H lack, and all its dependents are path packages that declare it that way.
@@ -297,8 +299,10 @@ removes L and writes every edge into L as an edge into H, only if **all** hold:
      and every dependency edge of D is also one of E.
 
 Anything missing or unreadable refuses, as does an unavailable manifest while a
-path package exists; the code is R8 in every case, with the failed condition as
-its `detail`. L is not counted by R15, as for M1's lower version. A merge that
+path package exists. The code stays R8, with the failed condition as its
+`detail`, unless an earlier check refuses first: a cold index cache still refuses
+with R15, and a path package changed by both branches with R6 or `FEATURES`. L
+is not counted by R15, as for M1's lower version. A merge that
 has several such crates needs the same S_H for all of them. V1 to V6 and the
 reachability check of [ADR 0030](../adr/0030-refuse-when-one-branchs-requests-meet-what-the-other-changed.md)
 run on the result; in the latter, a dependency of S_L on L counts as one on H
