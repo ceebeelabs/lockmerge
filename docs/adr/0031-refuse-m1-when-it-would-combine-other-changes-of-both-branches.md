@@ -13,9 +13,11 @@ Such a combination is not safe in general. ADR 0030 shows that a feature request
 
 This ADR amends ADR 0027 decision 3. ADR 0027 is not edited.
 
-When a registry or git package that both branches hold, and that is not a dependent of the crate, differs between them in an edge other than into the crate, M1 applies only if the branch without the higher version changed nothing of its own: each of its registry and git packages, the lower version of the crate aside, is unchanged from base, or the branch with the higher version has it with the same checksum and dependencies (edges into the crate read as the higher version). Otherwise the refusal is R3.
+When a registry or git package that both branches hold, and that is not a dependent of the crate, differs between them in an edge other than into the crate, M1 applies only if the branch without the higher version changed nothing of its own: each of its registry and git packages, the lower version of the crate aside, is unchanged from base, or the branch with the higher version has it with the same checksum and dependencies (edges into the crate read as the higher version). It also withdraws nothing that the branch with the higher version keeps: no package of base that it removed is there, no dependency it removed from a path package is there, and the merged manifests have every dependency declaration of that branch. Otherwise the refusal is R3.
 
-Every registry and git package of the merged set is then as the branch with the higher version resolved it.
+Removals count because the branch with the higher version resolved its packages with the removed request. For example, it keeps a `store` that locks an optional `codec` for a feature that only `server` requests, while the other branch removes `server`.
+
+Every registry and git package of the merged set is then as the branch with the higher version resolved it, with every request it was resolved with.
 
 ## Considered options
 
@@ -37,4 +39,4 @@ Every registry and git package of the merged set is then as the branch with the 
 ## References
 
 - ADR 0027; ADR 0029; ADR 0030; `docs/formats/cargo-lock.md` section 4.2.
-- Fixture `tests/fixtures/rules/cargo/M1/refuse-weak-feature-met-across-branches`.
+- Fixtures `refuse-weak-feature-met-across-branches` and `refuse-lower-side-withdraws-a-request` under `tests/fixtures/rules/cargo/M1/`.

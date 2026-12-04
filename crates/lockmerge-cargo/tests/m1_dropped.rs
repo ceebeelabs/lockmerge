@@ -3,7 +3,7 @@
 //! compared between the branches.
 
 use lockmerge_core::testkit::{Case, FakeIndex};
-use lockmerge_core::{Context, IndexCache, Inputs, Outcome, Report};
+use lockmerge_core::{Context, IndexCache, Inputs, ManifestResult, Outcome, Report, Role};
 use std::path::{Path, PathBuf};
 
 const PATH: &str = ".cache/3/l/log";
@@ -349,6 +349,89 @@ fn a_weak_feature_met_by_a_one_sided_bump_is_refused() {
     let (code, detail) = refused(&case, Some(&case.index));
     assert_eq!(code, "cargo.R3");
     assert!(detail.contains("other packages differ"), "{detail}");
+}
+
+fn withdrawing() -> Case {
+    fixture("refuse-lower-side-withdraws-a-request")
+}
+
+/// The branch with the lower `a` removes `server`, which requested what made
+/// the other branch's `store` need `codec`.
+#[test]
+fn a_package_removed_by_the_lower_side_is_refused() {
+    let (code, detail) = refused(&withdrawing(), None);
+    assert_eq!(code, "cargo.R3");
+    assert!(detail.contains("removed app"), "{detail}");
+}
+
+/// The text with the first `from` replaced by `to`.
+fn without(lock: &[u8], from: &str, to: &str) -> Vec<u8> {
+    let text = String::from_utf8(lock.to_vec()).unwrap();
+    assert!(text.contains(from), "{text}");
+    text.replacen(from, to, 1).into_bytes()
+}
+
+/// `app/Cargo.toml` of the withdrawal fixture with `server` declared (base's)
+/// and without (theirs').
+const WITH_SERVER: &str = include_str!(
+    "../../../tests/fixtures/rules/cargo/M1/refuse-lower-side-withdraws-a-request/sides/base/app/Cargo.toml"
+);
+const WITHOUT_SERVER: &str = include_str!(
+    "../../../tests/fixtures/rules/cargo/M1/refuse-lower-side-withdraws-a-request/sides/theirs/app/Cargo.toml"
+);
+
+/// Both branches remove `server`: the higher side was resolved without it.
+#[test]
+fn a_removal_the_higher_side_made_too_is_accepted() {
+    let mut case = withdrawing();
+    let lock = without(&case.ours, " \"server\",\n", "");
+    let text = String::from_utf8(lock).unwrap();
+    let from = text.find("[[package]]\nname = \"server\"").unwrap();
+    let to = text.find("[[package]]\nname = \"store\"").unwrap();
+    case.ours = format!("{}{}", &text[..from], &text[to..]).into_bytes();
+    // Theirs' manifest, without `server`, is ours' and the merged one too.
+    let app = WITHOUT_SERVER.to_string();
+    case.manifests = case
+        .manifests
+        .clone()
+        .with("app/Cargo.toml", ManifestResult::Merged(app.clone().into()))
+        .with_side(Role::Ours, "app/Cargo.toml", app.as_bytes());
+    merged(&case, None, &case.ours.clone());
+}
+
+/// The lower side removes a declaration with a feature selection that leaves
+/// every lockfile edge in place.
+#[test]
+fn a_declaration_removed_by_the_lower_side_is_refused() {
+    let mut case = withdrawing();
+    // `server` stays: take the removal out of theirs, so that only a
+    // manifest declaration differs.
+    let base = String::from_utf8(case.base.clone()).unwrap();
+    case.theirs = base
+        .replacen("version = \"1.0.0\"", "version = \"1.0.1\"", 1)
+        .into_bytes();
+    let plain = WITH_SERVER;
+    let with_dev = format!(
+        "{plain}\n[dev-dependencies]\nclient = {{ version = \"1\", features = [\"extra\"] }}\n"
+    );
+    let manifests = |merged: &str| {
+        case.manifests
+            .clone()
+            .with("app/Cargo.toml", ManifestResult::Merged(merged.into()))
+            .with_side(Role::Base, "app/Cargo.toml", with_dev.as_bytes())
+            .with_side(Role::Ours, "app/Cargo.toml", with_dev.as_bytes())
+            .with_side(Role::Theirs, "app/Cargo.toml", plain.as_bytes())
+    };
+    let (removed, kept) = (manifests(plain), manifests(&with_dev));
+    case.manifests = removed;
+    // `refused` swaps the branches and their manifests together.
+    let (code, detail) = refused(&case, None);
+    assert_eq!(code, "cargo.R3");
+    assert!(detail.contains("declaration of client"), "{detail}");
+
+    // The same with the declaration kept on both branches.
+    case.manifests = kept.with_side(Role::Theirs, "app/Cargo.toml", with_dev.as_bytes());
+    merged(&case, None, &case.ours.clone());
 }
 
 #[test]

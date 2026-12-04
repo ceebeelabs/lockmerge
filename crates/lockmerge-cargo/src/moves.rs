@@ -268,7 +268,9 @@ fn group_for(sh: &Shared, cx: &Context<'_>, key: &CrateKey<'_>) -> Result<Group,
     // A feature request of one branch is resolved only against its own
     // versions (ADR 0030). So when other packages differ, the lower side may
     // change nothing that the higher side did not resolve too: every registry
-    // and git package merged is then as the higher side has it (ADR 0031).
+    // and git package merged is then as the higher side has it. Nor may it
+    // withdraw what the higher side still has, since the higher side's
+    // packages were resolved with that request (ADR 0031).
     if others_differ {
         let low_role = if high_role == Role::Ours {
             Role::Theirs
@@ -294,6 +296,28 @@ fn group_for(sh: &Shared, cx: &Context<'_>, key: &CrateKey<'_>) -> Result<Group,
                 )));
             }
         }
+        // What the lower side removed: packages, and the dependencies of path
+        // packages.
+        let low_model = sh.model(low_role);
+        for (x, base) in &sh.models[0].packages {
+            if x == b {
+                continue;
+            }
+            let kept = high_model.packages.get(x);
+            let withdrawn = match low_model.packages.get(x) {
+                None => kept.is_some(),
+                Some(xl) if x.is_path() => kept.is_some_and(|xh| {
+                    let (had, has) = (to_high(&base.edges), to_high(&xl.edges));
+                    had.difference(&has).any(|e| to_high(&xh.edges).contains(e))
+                }),
+                Some(_) => false,
+            };
+            if withdrawn {
+                return Err(Fail::Rule(format!(
+                    "other packages differ between the branches, and the side without {high} removed {x} or a dependency of it"
+                )));
+            }
+        }
     }
 
     // F: the higher entry keeps every dependency name any entry has, unless
@@ -316,6 +340,10 @@ fn group_for(sh: &Shared, cx: &Context<'_>, key: &CrateKey<'_>) -> Result<Group,
     // e: the merged manifests request the features the higher side was
     // resolved with.
     sh.covers(high_role, cx)?;
+    // A removed declaration can leave the lockfile as it was (ADR 0031).
+    if others_differ {
+        sh.keeps_declarations(high_role, cx)?;
+    }
     Ok(Group {
         low: low.clone(),
         high: high.clone(),
