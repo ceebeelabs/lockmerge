@@ -443,6 +443,23 @@ pub fn validate(draft: &Draft<Id, Package>, sh: &Shared, cx: &Context<'_>) -> Fi
         }
     }
 
+    // ADR 0029: both targets of a retarget stay in the merged set.
+    for r in sh.retargets.borrow().iter() {
+        if let Some(gone) = [&r.from, &r.to]
+            .into_iter()
+            .find(|t| !draft.contains_key(t))
+        {
+            f.refusals.push(refusal(
+                codes::R14,
+                r.package.to_string(),
+                vec![(
+                    "detail",
+                    format!("its target changed and {gone} is not in the merged set"),
+                )],
+            ));
+        }
+    }
+
     // ADR 0025: a feature comparison deferred its refusal to this proof. It
     // comes first among the refusals, as the comparison's own would have.
     if sh.inert_wanted.get()

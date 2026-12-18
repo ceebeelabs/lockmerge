@@ -14,6 +14,9 @@
 //! - The manifest rules (M1 to M3, B1, C, D, F) read `Cargo.toml` through
 //!   [`lockmerge_core::Manifests`] ([`manifest`], [`find`]) and refuse with R14
 //!   when a manifest is unavailable or not read exactly.
+//! - A change of dependency targets that one branch made to a registry package,
+//!   and that the index entries show no feature selection can affect, is taken
+//!   (ADR 0029).
 //! - Two compatible versions that the branches add, one each, are one when the
 //!   index cache, the lockfiles and the manifests prove the higher serves both
 //!   and nothing new is requested (M5, ADR 0026); otherwise V4 refuses (R8).
@@ -54,6 +57,7 @@ pub mod model;
 mod moves;
 pub mod parse;
 mod requests;
+mod retarget;
 mod rules;
 mod shared;
 mod sources;

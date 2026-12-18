@@ -210,6 +210,51 @@ member; `app` still says `serde = "1"`. Refuse: same, but theirs pins `app` to
 "Changed" uses the resolved comparison, so a changed edge target counts even
 when the edge text is identical (the bare `"serde"` case).
 
+**Retarget no feature selection can affect ([ADR 0029](../adr/0029-accept-a-retarget-that-no-feature-selection-can-affect.md)).**
+A change of a package's dependency target that is not the version move of a
+crate (the edge moves between versions that stay locked) is refused (R14),
+except as follows. One branch S changed the targets of a registry package P and
+the other branch leaves P as in base. It is accepted when all of these hold:
+
+1. P has the same checksum in base, ours and theirs, and S changed only the
+   targets of dependency names P already had. Each name D so changed has
+   exactly one edge before and one after.
+2. The old target T and the new target T' are registry versions of D from one
+   source. Each is in base, ours and theirs with an identical entry (checksum
+   and dependencies), and both are in the merged set.
+3. P's index entry, matched by name, version and checksum, lists D, declares
+   every dependency on D as not optional, and no `[features]` item of P names
+   such a dependency: `x`, `dep:x`, `x/f` or `x?/f`, where `x` is D or a name D
+   is renamed to.
+4. The index entries of T and of T', matched the same way, have no optional
+   dependency and no `[features]` item with `dep:` or `/`.
+
+A missing or unreadable entry, or no index cache, refuses with R14. The index
+fields read are `name`, `vers`, `cksum`, `v`, `links`, `features`, `features2`
+and `deps`, and of each element of `deps`: `name`, `package`, `kind`, `req`,
+`features`, `default_features`, `optional`, `target` and `registry`
+([cargo-registry-index.md](cargo-registry-index.md), section 1). The rule
+needs `name`, `package`, `kind` and `optional` of a dependency and the two
+feature tables; the others are read because a record is read as for M5, and one
+that is not in its required form is unreadable. Development dependencies are
+ignored. Names are compared without regard to letter case or to `-` against
+`_`. The new edge is a request of S for the check of ADR 0030, and the old one
+a request S stopped making. A path or git package P is not covered.
+
+In M1, a retarget accepted here, in a package with no edge into the bumped
+crate, is taken when the branch with the higher version made it. It is still a
+difference between the branches, so the condition "no combination of
+resolutions" below applies to it ([ADR 0031](../adr/0031-refuse-m1-when-it-would-combine-other-changes-of-both-branches.md)):
+a retarget by the branch without the higher version is refused (R3), and so is
+one beside changes of that branch's own.
+
+Accept: `client` moves from `store` 1.0.0 to 2.0.0, both locked for other
+packages, and no entry has an optional dependency on `store` or a forwarding
+feature. Refuse: `client`'s dependency on `store` is optional, a feature of
+`client` names it, `store` 1.0.0 or 2.0.0 has an optional dependency or a
+`dep:` or `/` item, one of them differs between the inputs, or an entry is
+missing.
+
 **M1. Both sides bumped the same registry crate to semver-compatible versions.**
 
 Applies when, for a crate class K (same name, same registry source, same
@@ -241,7 +286,8 @@ cases: ours, which has L, makes that bump instead; a dependent of the crate also
 depends on that other crate (it differs in more than the crate); the package
 without an edge is changed by both branches differently (the combination
 condition), or moved by the branch with H onto a
-version that was already locked (R14). Also: ours enables `features = ["derive"]` on serde in the
+version that was already locked (R14, unless the retarget conditions above
+hold). Also: ours enables `features = ["derive"]` on serde in the
 member manifest (adding `serde_derive` to ours) and theirs bumps to the higher
 1.0.102 without it: the merged manifest enables derive but S_H's graph has no
 `serde_derive` (condition e), so M1 refuses and M3 must not prune it. The

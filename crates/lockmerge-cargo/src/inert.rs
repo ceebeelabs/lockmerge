@@ -263,7 +263,11 @@ fn inert_request(sh: &Shared, cx: &Context<'_>, t: &Id) -> Result<(), String> {
     }
 }
 
-fn describe(cx: &Context<'_>, id: &Id, package: &Package) -> Result<Description, String> {
+pub(crate) fn describe(
+    cx: &Context<'_>,
+    id: &Id,
+    package: &Package,
+) -> Result<Description, String> {
     let fail = |why: &str| Err(format!("{id}: {why}"));
     let Some(cache) = cx.index else {
         return fail("the registry index cache is not available");
