@@ -14,6 +14,9 @@
 //! - The manifest rules (M1 to M3, B1, C, D, F) read `Cargo.toml` through
 //!   [`lockmerge_core::Manifests`] ([`manifest`], [`find`]) and refuse with R14
 //!   when a manifest is unavailable or not read exactly.
+//! - Two compatible versions that the branches add, one each, are one when the
+//!   index cache, the lockfiles and the manifests prove the higher serves both
+//!   and nothing new is requested (M5, ADR 0026); otherwise V4 refuses (R8).
 //! - [`union`] reads a manifest text conflict that is two insertions in one
 //!   dependency table as both (M4, ADR 0019); every other conflict is R14.
 //! - A source change one branch made to a git or registry package is a
@@ -39,6 +42,7 @@
 
 mod codes;
 pub mod find;
+mod higher;
 pub mod index;
 pub mod manifest;
 mod merge;
@@ -159,7 +163,19 @@ impl Pipeline for Run {
     }
 
     fn units(&self, model: &Lock) -> BTreeMap<Id, Package> {
-        model.packages.clone()
+        // M5: every edge into a version it drops is one into the version kept.
+        let sh = self.shared();
+        model
+            .packages
+            .iter()
+            .map(|(id, p)| {
+                let package = Package {
+                    checksum: p.checksum.clone(),
+                    edges: sh.repointed(&p.edges),
+                };
+                (id.clone(), package)
+            })
+            .collect()
     }
 
     fn decide(&self, conflict: &Conflict<'_, Id, Package>, cx: &Context<'_>) -> Verdict<Package> {

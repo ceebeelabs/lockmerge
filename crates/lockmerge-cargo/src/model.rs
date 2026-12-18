@@ -173,6 +173,9 @@ pub fn edge_form(ids: &[&Id], target: &Id) -> Option<EdgeForm> {
     Some(form)
 }
 
+/// What V4 allows one version of: name, source and compatibility class.
+pub type CompatKey = (String, String, (u64, u64, u64));
+
 /// V4's grouping: Cargo's semver compatibility class of a version.
 pub fn compat_class(v: &Version) -> (u64, u64, u64) {
     if v.major != 0 {

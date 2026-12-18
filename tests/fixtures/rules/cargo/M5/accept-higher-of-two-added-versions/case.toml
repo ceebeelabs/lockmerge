@@ -1,0 +1,4 @@
+source = "A reduction of tests/fixtures/cargo-agent/alacritty-alacritty/al-05 (built on https://github.com/alacritty/alacritty.git commit 791efff6d74c66bee390c259e322626ca93aadb6): the workspace is replaced by one member app, and the lockfiles keep only the package entries the two additions need, byte for byte; the manifests are hand-built. Ours adds sha2 0.11.1, which locks digest 0.11.3; theirs adds md-5 0.11.0, locked with digest 0.11.2. The index files are that case's, byte for byte."
+path = "Cargo.lock"
+outcome = "merged"
+applied = ["cargo.E1", "cargo.M2", "core.B1", "core.B1", "core.B1", "core.B3", "core.B1", "core.B3", "core.B3", "core.B1", "core.B3", "core.B3", "core.B3", "core.B1", "cargo.M5", "cargo.V2", "cargo.V3", "cargo.V4", "cargo.V6", "cargo.V5"]

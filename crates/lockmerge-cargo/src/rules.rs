@@ -2,6 +2,7 @@
 //! settle, and validation of the merged set.
 
 use crate::codes::{self, E1, V2, V3, V4, V5, V6};
+use crate::higher;
 use crate::index::{self, IndexLookup};
 use crate::model::{Id, Lock, Package, compat_class};
 use crate::moves;
@@ -26,8 +27,9 @@ pub(crate) fn refusal(
 /// What must agree across the three inputs. Checked in a fixed order: version
 /// (R1), checksums (R2), source changes (R12), prerelease changes (R11),
 /// versions both sides bumped (M1, else R3), changes one side made to existing
-/// packages (D, F, B1, C, else R14), crates only each side added (R15), and the
-/// sort order of ties (V5).
+/// packages (D, F, B1, C, else R14), compatible versions each side added (M5,
+/// which refuses nothing here), crates only each side added (R15), and the sort
+/// order of ties (V5).
 pub fn envelope(models: [&Lock; 3], sh: &Shared, cx: &Context<'_>) -> Result<Vec<Proof>, Refusal> {
     let version = models[0].version;
     versions(&models)?;
@@ -37,6 +39,7 @@ pub fn envelope(models: [&Lock; 3], sh: &Shared, cx: &Context<'_>) -> Result<Vec
     let mut proofs = vec![cx.proof(E1, vec![("version", version.to_string())])];
     moves::groups(sh, cx)?;
     moves::moves(sh, cx, &mut proofs)?;
+    higher::find(sh, cx);
     different_additions(&models, sh, cx)?;
     tie_order(&models, sh)?;
     Ok(proofs)
@@ -110,6 +113,7 @@ pub fn diagnose(models: [&Lock; 3], sh: &Shared, cx: &Context<'_>) -> EnvelopeDi
             .push("the one-sided change checks (D, F, B1, C)".to_string());
     }
     if groups_ok {
+        higher::find(sh, cx);
         d.refusals
             .extend(different_additions(&models, sh, cx).err());
     } else {
@@ -219,10 +223,11 @@ pub(crate) fn join<T: std::fmt::Display>(items: impl IntoIterator<Item = T>) -> 
 /// package that a side added is not covered by the proof. Registry crates
 /// only set `links_proof`, and `validate` proves their `links` over the merged
 /// set (V6). Ids both sides added are not affected, and neither is the lower
-/// version of a crate both sides bumped (M1), which the merge drops and so
-/// never puts beside anything.
+/// version of a crate both sides bumped (M1) or added (M5), which the merge
+/// drops and so never puts beside anything.
 fn different_additions(models: &[&Lock; 3], sh: &Shared, cx: &Context<'_>) -> Result<(), Refusal> {
-    let dropped: Vec<Id> = sh.groups.borrow().iter().map(|g| g.low.clone()).collect();
+    let mut dropped: Vec<Id> = sh.groups.borrow().iter().map(|g| g.low.clone()).collect();
+    dropped.extend(sh.kept.borrow().iter().map(|k| k.low.clone()));
     let only = |a: &Lock, b: &Lock, base: &Lock| -> Vec<Id> {
         a.packages
             .keys()
@@ -481,20 +486,32 @@ pub fn validate(draft: &Draft<Id, Package>, sh: &Shared, cx: &Context<'_>) -> Fi
         if let (true, Some(source)) = (id.is_registry(), id.source.as_deref())
             && let Some(other) = classes.insert((&id.name, source, compat_class(&id.version)), id)
         {
-            clashes.push(refusal(
-                codes::R8,
+            let mut facts = vec![
+                ("a", other.version.to_string()),
+                ("b", id.version.to_string()),
+            ];
+            let key = (
                 id.name.clone(),
-                vec![
-                    ("a", other.version.to_string()),
-                    ("b", id.version.to_string()),
-                ],
-            ));
+                source.to_string(),
+                compat_class(&id.version),
+            );
+            if let Some(why) = sh.unkept.borrow().get(&key) {
+                facts.push(("detail", why.clone()));
+            }
+            clashes.push(refusal(codes::R8, id.name.clone(), facts));
         }
     }
     if clashes.is_empty() {
         f.proofs.push(cx.proof(V4, Vec::new()));
     }
     f.refusals.extend(clashes);
+
+    // M5's last condition, on the merged set: the version it dropped is not in
+    // it any more, so a failure is reported here.
+    if let Err(why) = higher::nothing_new(draft, sh, cx) {
+        f.refusals
+            .extend(sh.kept.borrow().iter().map(|k| k.refusal(why.clone())));
+    }
 
     // V6: the native links of the merged set, when each side added different
     // registry crates.
