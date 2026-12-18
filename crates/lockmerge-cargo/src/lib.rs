@@ -31,6 +31,9 @@
 //!   crate drops a dependency, and accepts it only if the entry of the new or
 //!   higher version lists it at most as a development dependency (ADRs 0024
 //!   and 0027); otherwise it refuses with `FEATURES`, or in M1 with R3.
+//! - A new plain declaration of a crate the other branch locked with another
+//!   entry passes the feature comparisons only if the merged set meets the
+//!   conditions of ADR 0025 (`inert.rs`); otherwise it refuses with `FEATURES`.
 //!
 //! [`Format::diagnose`] lists every refusal a case would get instead of the
 //! first, for the benchmark only; it never produces a merged lockfile.
@@ -44,6 +47,7 @@ mod codes;
 pub mod find;
 mod higher;
 pub mod index;
+mod inert;
 pub mod manifest;
 mod merge;
 pub mod model;

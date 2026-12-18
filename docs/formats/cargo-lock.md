@@ -361,6 +361,60 @@ and changed on the other, and no remaining edge points to it. Merge drops it.
 Neighbor refuse case: same shape, but another package in theirs still depends
 on `old-crate`: the removal conflicts with a live edge (R5 stays).
 
+**Feature comparisons: a new declaration of a locked crate with inert requests ([ADR 0025](../adr/0025-accept-a-new-declaration-when-the-other-branch-only-adds-inert-requests.md)).**
+
+The comparisons of C, M1 e and M2 with a branch's manifests refuse a plain
+registry declaration that one branch added when the other branch's lockfile holds the crate with an
+entry that differs between the lockfiles (`FEATURES`). They do not refuse it at
+once: the refusal is deferred to the merged set, where the declaration is
+accepted if, with one branch taken as A and the other as S, all of these hold. If they
+hold for neither choice of A, or cannot be checked, the merge is refused with
+`FEATURES`.
+
+1. *A's resolution is kept whole.* Every package of A's lockfile is in the
+   merged set with A's checksum and dependency ids. A path package may have more
+   ids than in A, only those of condition 4.
+2. *Everything else is a closed addition.* Every other package of the merged set
+   is a registry package that base and A lack, as S has it (checksum and edges),
+   and its dependencies are all such packages. It has no edge into anything A
+   holds, even a package both hold identically.
+3. *The manifests add only plain declarations.* In the root manifest and every
+   path package, the merged `[features]`, workspace members, resolver, edition
+   and declarations (without version requirements) are A's, plus declarations
+   that S added: registry, no `features`, default features on, not `optional`,
+   named by no `[features]` entry (as `dep`, `dep:dep`, `dep/feature` or
+   `dep?/feature`, by key or by crate name). Nothing A's manifests declare is
+   missing or changed.
+4. *Each added declaration is a closed addition or an inert request.* Every
+   dependency a path package has in the merged set under the declared name and
+   a version the declared requirement admits is a package of condition 2, or a
+   package that A and S hold with the same checksum and dependency ids and whose
+   index entry (matched by name, version and checksum, [cargo-registry-index.md](cargo-registry-index.md))
+   has no `default` feature or an inert one. A feature is inert when every item of its list is
+   the name of another inert feature of the same crate: no `dep:`, no `/`, no
+   `?/`, no implicit feature of an optional dependency, and no feature of
+   `features2`. Each dependency a path package gained is explained by an added
+   declaration.
+
+Under these conditions the merged feature graph is A's, plus packages that only
+S's declarations reach and that reach nothing of A's, plus requests that
+activate nothing. No activation of one branch meets a weak feature of the other.
+A cold index cache refuses where condition 4 needs an entry. M5 does not use the
+deferral: its own comparison stays as it was. D, F, B1, C's dependents check,
+M2's other conditions, V1 to V6 and the check of ADR 0030 still apply.
+
+Accept cases: ours adds `humantime` 2.4.0 and theirs adds `humantime` 1.3.0 with
+`quick-error`, both new (al-10); ours declares `itoa = "=1.0.19"`, moving
+`itoa`, and theirs adds a new crate (al-13) or declares `lazy_static`, which
+the lockfile already holds and whose entry has no default feature (bat-13).
+Neighbor refuse cases: the declaration has `features`, `default-features = false`
+or `optional`, is a git or path dependency, or a `[features]` entry names the
+crate; both branches move a locked package (bat-14); a package S adds depends on
+a package A holds; the declared crate's `default` feature enables an optional
+dependency, forwards to a dependency (`dep/feature`, `dep?/feature`) or is
+written in `features2`; S removes a declaration or changes a feature selection;
+the index cache is cold.
+
 **Requests across the branches** ([ADR 0030](../adr/0030-refuse-when-one-branchs-requests-meet-what-the-other-changed.md)). A merged set that passes every other rule and check must also pass this, in the fallback too, or it is refused (`FEATURES`). Each branch is taken in turn as X and the other as S.
 
 1. *What X newly asks for.* Start from every registry or git id X has and base lacks, every target X added to a package of base, every dependency of a path package X added, and the target of every declaration or `[features]` entry X added or changed in a path manifest (a version M1 drops is not a starting point). Over every package reachable from these in X's lockfile: refuse if base has the id and S does not; if S changed its entry and the merged entry lacks a dependency of X's; or if it depends on a version M1 drops.
@@ -518,10 +572,12 @@ against what a side was resolved with (M1 e, C) read that side's own manifest
 through `Manifests::side`, which the driver answers from the side's commit.
 
 **Registry index cache (links proof, dropped dependencies).** The one input
-besides git objects. It is read in two situations: when R15's trigger holds
-(4.4), for every registry id in the merged set; and when a one-sided bump or an
+besides git objects. It is read in four situations: when R15's trigger holds
+(4.4), for every registry id in the merged set; when a one-sided bump or an
 M1 bump of a registry crate drops a dependency name (rule F, 4.2), for the new
-or higher version. The
+or higher version; for rule M5, for the two versions and their dependents; and
+for an inert request ([ADR 0025](../adr/0025-accept-a-new-declaration-when-the-other-branch-only-adds-inert-requests.md),
+4.2), for the declared crate. The
 driver reads, read-only and offline, Cargo's local registry index cache under
 `CARGO_HOME` (default `~/.cargo`), `registry/index/<registry>/...`. It
 never fetches, never writes the cache and never runs Cargo. It covers the
@@ -568,6 +624,7 @@ no manifest (V6's proof reads the registry index cache; without it, R15 refuses.
 | --- | --- | --- |
 | M1 | serde bumped 100 to 101 and 102, dependents all in the 102 side; a package without an edge into serde differs because the branch with the higher version also moved its dependency | derive enabled only on the lower side; extra dependent only on the 101 side; or member requirement `<1.0.102`; or 1.0.101 vs 2.0.0; a dependent of serde differs in more than its edge into it; the branch with the lower version changed another package, or removed a package, dependency or declaration that the other keeps |
 | M5 | two added crates lock `digest` 0.11.2 and 0.11.3, with identical index descriptions, and the one on the lower version admits the higher and requests nothing the other does not: 0.11.3 is kept | the requirement excludes 0.11.3; the descriptions differ; the dependency below differs; a feature selection or a changed package on the lower side; a path or git dependent; a cold index cache |
+| Feature comparisons (ADR 0025) | ours declares `itoa = "=1.0.1"`, moving the locked `itoa`, and theirs declares `lazy_static`, which both lockfiles hold alike and whose entry has no default feature (or a default of inert features): both declarations are kept; or theirs adds a new crate with no dependency | the entry's `default` enables an optional dependency, forwards (`dep/feature`, `dep?/feature`) or is in `features2`; the added crate depends on a package ours holds; both branches move a locked package; the declaration selects features, is optional or is named by a `[features]` entry; a declaration of ours is removed; a cold index cache |
 | M2 | member gets `anyhow` from ours and `tracing` from theirs; merged manifest lists both | merged manifest lists an extra dependency; or requirement not met by the resolved version, or a path target outside its `version` requirement; or manifest unavailable, or its text merge conflicts in any shape but the insertions of M4 |
 | M4 | both sides add a different dependency at the end of one member's `[dependencies]`; the text merge conflicts, both entries are kept, ours first | a hunk that edits a base line; another table; `[dependencies.<name>]`; a key both add or already there; a value over several lines; two hunks where one is an edit |
 | D | neither side changes a feature declaration, one-sided upgrade 0.8.4 to 0.8.5 (with another branch's feature change C refuses even an upgrade, as C(i) says) | one-sided downgrade to 0.8.3 |
