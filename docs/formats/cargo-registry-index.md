@@ -10,7 +10,7 @@ It also pins the fields that rule M5 reads
 ([ADR 0026](../adr/0026-keep-the-higher-of-two-compatible-versions-the-branches-add.md))
 and those that
 [ADR 0025](../adr/0025-accept-a-new-declaration-when-the-other-branch-only-adds-inert-requests.md)
-will read.
+reads.
 Anything not pinned here is refused, never guessed.
 
 Sources, checked on 2026-11-20:
@@ -119,6 +119,26 @@ Rule M5 reads `links` (section 3), `features`, `features2` and `deps`.
 The order of items and of requirement text is compared exactly although Cargo
 would not tell some such differences apart; that only refuses more.
 
+### How ADR 0025 reads a record
+
+ADR 0025 asks whether the `default` feature of a crate version is inert. It
+reads the record as rule M5 does (the same match by name, version and
+checksum, every matching record readable, and the same two tables), and then
+only `features` and `features2`; of `deps` it needs nothing beyond what that
+reading already requires.
+
+- `default` is absent from both tables: inert.
+- `default` is in `features2`: not inert. A feature is written there only if it
+  uses `dep:` or `?/`.
+- Otherwise every item of the `default` list must be the name of a key of
+  `features`, and of a feature that is inert in turn. An item that is not such
+  a name is a `dep:` item, a feature of a dependency (`dep/feature`), a weak
+  feature (`dep?/feature`) or the implicit feature of an optional dependency,
+  and none is inert. A name that is part of a cycle is not inert.
+
+A record that cannot be matched or read gives no answer, and the declaration
+stays refused.
+
 ### What was checked
 
 In the 9,755 distinct records (name, version, checksum) of the index files saved
@@ -221,10 +241,11 @@ matching record are readable (section 1), and none of them has a dependency,
 other than a development dependency, with one of the names.
 A record whose `links` is not in the form of section 3 matches for neither use.
 
-Rule M5 also matches a record the same way. It needs at least one matching
+Rule M5 and ADR 0025 also match a record the same way. They need at least one matching
 record, every matching record readable as section 1 says for the rule, and all
 of them equal in `links`, the two tables and the dependencies. Anything else
-gives no description, and the rule does not apply.
+gives no description, and the rule does not apply (ADR 0025: the declaration
+stays refused).
 
 ## 5. Several index directories
 
