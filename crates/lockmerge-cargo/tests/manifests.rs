@@ -630,10 +630,12 @@ fn m2_refuses_a_held_crate_whose_entry_differs_in_both_branch_orders() {
             panic!("merged");
         };
         assert_eq!(r.code.to_string(), "cargo.FEATURES");
-        // The one-sided change to serde's entry is refused earlier by rule C
-        // for the same declaration; the identity proof itself is tested below.
+        // The comparison defers the declaration of a crate whose entry
+        // differs to the proof of ADR 0025 on the merged set (tests/inert.rs),
+        // which refuses it: serde's entry differs between the branches. The
+        // identity proof itself is tested below.
         assert!(
-            r.facts.iter().any(|(_, v)| v.contains("is new")),
+            r.facts.iter().any(|(_, v)| v.contains("not proven inert")),
             "{:?}",
             r.facts
         );

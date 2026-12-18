@@ -4,6 +4,7 @@
 use crate::codes::{self, E1, V2, V3, V4, V5, V6};
 use crate::higher;
 use crate::index::{self, IndexLookup};
+use crate::inert;
 use crate::model::{Id, Lock, Package, compat_class};
 use crate::moves;
 use crate::parse::role_name;
@@ -440,6 +441,18 @@ pub fn validate(draft: &Draft<Id, Package>, sh: &Shared, cx: &Context<'_>) -> Fi
                 vec![("detail", "a package still depends on it".into())],
             ));
         }
+    }
+
+    // ADR 0025: a feature comparison deferred its refusal to this proof. It
+    // comes first among the refusals, as the comparison's own would have.
+    if sh.inert_wanted.get()
+        && let Err(why) = inert::prove(draft, sh, cx)
+    {
+        f.refusals.push(refusal(
+            codes::FEATURES,
+            "the merged manifests".into(),
+            vec![("detail", why)],
+        ));
     }
 
     // ADR 0030, on the merged set. It runs before the M4 proof, since it may

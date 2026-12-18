@@ -4,7 +4,8 @@
 //! removals pending for the prune step (M3).
 
 use crate::find::{
-    Found, Side, check_patch, covers_combined, find_with, keeps_declarations, read_side,
+    ENTRY_DIFFERS, Found, Side, check_patch, covers_combined, find_with, keeps_declarations,
+    read_side,
 };
 use crate::higher::Kept;
 use crate::manifest::Unread;
@@ -68,6 +69,9 @@ pub struct Shared {
     /// The envelope found registry crates added by each side that were never
     /// resolved together: `validate` must then prove their `links` (V6).
     pub links_proof: Cell<bool>,
+    /// A feature comparison passed only for ADR 0025: `validate` must then
+    /// prove it on the merged set.
+    pub inert_wanted: Cell<bool>,
 }
 
 fn other(role: Role) -> Role {
@@ -99,6 +103,7 @@ impl Shared {
             source_moves: RefCell::new(Vec::new()),
             pending: RefCell::new(BTreeSet::new()),
             links_proof: Cell::new(false),
+            inert_wanted: Cell::new(false),
         }
     }
 
@@ -181,8 +186,17 @@ impl Shared {
     /// Feature coverage against `role`'s manifests (rules M1 e and C). With no
     /// path package in any lockfile there is no manifest that selects
     /// features, and the check holds.
+    ///
+    /// A new plain declaration of a crate that `role`'s lockfile holds with
+    /// another entry does not fail here: it is deferred to the proof of ADR
+    /// 0025 on the merged set (`validate`).
     pub fn covers(&self, role: Role, cx: &Context<'_>) -> Result<(), Fail> {
-        self.covers_as(role, cx)
+        self.covers_as(role, cx, true)
+    }
+
+    /// [`Shared::covers`] without the deferral, for rule M5.
+    pub fn covers_strict(&self, role: Role, cx: &Context<'_>) -> Result<(), Fail> {
+        self.covers_as(role, cx, false)
     }
 
     /// The merged manifests lack no declaration that `role`'s manifests have
@@ -198,10 +212,10 @@ impl Shared {
 
     /// Coverage for a merge that combines both branches' changes (M2).
     pub fn covers_combined(&self, role: Role, cx: &Context<'_>) -> Result<(), Fail> {
-        self.covers_as(role, cx)
+        self.covers_as(role, cx, true)
     }
 
-    fn covers_as(&self, role: Role, cx: &Context<'_>) -> Result<(), Fail> {
+    fn covers_as(&self, role: Role, cx: &Context<'_>, defer: bool) -> Result<(), Fail> {
         if self.path_ids().is_empty() {
             return Ok(());
         }
@@ -242,7 +256,13 @@ impl Shared {
             entries(mine, name) == entries(adder, name)
                 && closure(mine, name) == closure(adder, name)
         };
-        covers_combined(found, side, base, &names, &identical).map_err(Fail::Rule)
+        match covers_combined(found, side, base, &names, &identical) {
+            Err(why) if defer && why.ends_with(ENTRY_DIFFERS) => {
+                self.inert_wanted.set(true);
+                Ok(())
+            }
+            other => other.map_err(Fail::Rule),
+        }
     }
 
     /// `edges` with every version M5 drops read as the one it keeps.

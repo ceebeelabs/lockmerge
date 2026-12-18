@@ -113,7 +113,7 @@ pub(crate) fn find(sh: &Shared, cx: &Context<'_>) {
     *sh.kept.borrow_mut() = proven.clone();
     proven.retain(|pair| {
         let result = shared_dependents(sh, pair).and_then(|()| {
-            sh.covers(pair.from, cx).map_err(|f| {
+            sh.covers_strict(pair.from, cx).map_err(|f| {
                 format!(
                     "the merged manifests are not proven to select what {} was resolved with: {}",
                     role_name(pair.from),

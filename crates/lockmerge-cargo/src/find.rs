@@ -36,7 +36,7 @@ pub struct Found {
     pub superseded: BTreeSet<Id>,
 }
 
-fn manifest_path(dir: &str) -> Result<String, Unread> {
+pub(crate) fn manifest_path(dir: &str) -> Result<String, Unread> {
     join(dir, "Cargo.toml")
 }
 
