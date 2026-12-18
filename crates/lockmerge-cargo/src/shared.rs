@@ -10,6 +10,7 @@ use crate::find::{
 use crate::higher::Kept;
 use crate::manifest::Unread;
 use crate::model::{CompatKey, Id, Lock};
+use crate::retarget::Retarget;
 use crate::sources::SourceMove;
 use lockmerge_core::{Context, Role};
 use semver::Version;
@@ -63,6 +64,9 @@ pub struct Shared {
     pub unkept: RefCell<BTreeMap<CompatKey, String>>,
     /// The one-sided source changes whose lockfile conditions hold (R12).
     pub source_moves: RefCell<Vec<SourceMove>>,
+    /// The accepted changes of target (ADR 0029): `validate` checks that both
+    /// targets stay.
+    pub retargets: RefCell<BTreeSet<Retarget>>,
     /// Packages removed on one side and changed on the other that M3 may
     /// still prune; one left in the merged set is an R5 refusal.
     pub pending: RefCell<BTreeSet<Id>>,
@@ -101,6 +105,7 @@ impl Shared {
             kept: RefCell::new(Vec::new()),
             unkept: RefCell::new(BTreeMap::new()),
             source_moves: RefCell::new(Vec::new()),
+            retargets: RefCell::new(BTreeSet::new()),
             pending: RefCell::new(BTreeSet::new()),
             links_proof: Cell::new(false),
             inert_wanted: Cell::new(false),

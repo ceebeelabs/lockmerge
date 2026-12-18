@@ -8,6 +8,7 @@ use crate::index;
 use crate::manifest::Source;
 use crate::model::{Id, compat_class};
 use crate::parse::role_name;
+use crate::retarget;
 use crate::rules::{CrateKey, crate_label, crate_source, join, refusal, versions_by_crate};
 use crate::shared::{Fail, Group, ROLES, Shared, admits, names, path_dependents, targets};
 use crate::sources::{self, SourceMove};
@@ -801,18 +802,25 @@ fn dependency_changes(
             if !b.is_empty() && !a.is_empty() && a != b {
                 // A move of one target onto another is explained when the
                 // crate's own move was checked above. Any other change of
-                // target (onto a version that already existed, say) is not.
+                // target (onto a version that already existed, say) needs
+                // that no feature selection can affect it (ADR 0029).
                 let gone: BTreeSet<&Id> = b.difference(&a).copied().collect();
                 let new: BTreeSet<&Id> = a.difference(&b).copied().collect();
                 let ok = explained
                     .iter()
                     .any(|(o, n)| gone == BTreeSet::from([*o]) && new == BTreeSet::from([*n]));
                 if !ok {
-                    sink.fail(Refusal::new(
-                        codes::R14,
-                        vec![id.to_string()],
-                        detail("the target changed without a version move of the crate"),
-                    ))?;
+                    match retarget::prove(sh, cx, role, id, name) {
+                        Ok(r) => {
+                            sh.retargets.borrow_mut().insert(r);
+                        }
+                        Err(why) => {
+                            let mut facts =
+                                detail("the target changed without a version move of the crate");
+                            facts.push(("retarget", why));
+                            sink.fail(Refusal::new(codes::R14, vec![id.to_string()], facts))?;
+                        }
+                    }
                 }
             } else if !b.is_empty() && a.is_empty() {
                 if !id.is_path() {

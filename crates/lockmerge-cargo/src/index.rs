@@ -388,7 +388,7 @@ fn matching<'a>(
 
 /// A crate name with the differences crates.io does not tell apart removed
 /// (letter case, and `-` against `_`).
-fn folded(name: &str) -> String {
+pub(crate) fn folded(name: &str) -> String {
     name.to_ascii_lowercase().replace('_', "-")
 }
 

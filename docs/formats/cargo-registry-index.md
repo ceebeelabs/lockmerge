@@ -10,7 +10,9 @@ It also pins the fields that rule M5 reads
 ([ADR 0026](../adr/0026-keep-the-higher-of-two-compatible-versions-the-branches-add.md))
 and those that
 [ADR 0025](../adr/0025-accept-a-new-declaration-when-the-other-branch-only-adds-inert-requests.md)
-reads.
+and
+[ADR 0029](../adr/0029-accept-a-retarget-that-no-feature-selection-can-affect.md)
+read.
 Anything not pinned here is refused, never guessed.
 
 Sources, checked on 2026-11-20:
@@ -39,8 +41,8 @@ An entry is one JSON object per published version. The fields that matter:
 | `links` | The `links` key of the version's `Cargo.toml`; absent or `null` if none | The value the proof reads |
 | `yanked` | Whether the version is yanked | Ignored. It is the only field the Book says changes after publishing |
 | `v` | The index schema version; absent means 1 | A value other than 1 or 2 is refused (the cache header of section 3 says 2 is the highest this layout covers) |
-| `deps` | The version's dependencies, an array of objects | Rules F and M5; ADR 0025 (below) |
-| `features`, `features2` | The version's features | Rule M5; ADR 0025 (below) |
+| `deps` | The version's dependencies, an array of objects | Rules F and M5; ADRs 0025 and 0029 (below) |
+| `features`, `features2` | The version's features | Rule M5; ADRs 0025 and 0029 (below) |
 | `rust_version` | The minimum Rust version | Not read |
 
 A published version's `links` cannot change: the entry of a version is
@@ -56,13 +58,13 @@ name used in the manifest and `package` is the name of the crate (the Book).
 
 | Field | Meaning (the Book) | Required form | Read by |
 | --- | --- | --- | --- |
-| `name` | The dependency's name in the manifest | A non-empty string | Rules F, M5; ADR 0025 |
-| `package` | The crate's name, for a renamed dependency | Absent, `null` or a non-empty string | Rules F, M5; ADR 0025 |
+| `name` | The dependency's name in the manifest | A non-empty string | Rules F, M5; ADRs 0025, 0029 |
+| `package` | The crate's name, for a renamed dependency | Absent, `null` or a non-empty string | Rules F, M5; ADRs 0025, 0029 |
 | `kind` | `normal`, `build` or `dev` | Absent, `null`, `"normal"`, `"build"` or `"dev"` | Rules F, M5 |
 | `req` | The version requirement | A non-empty string | Rule M5 |
 | `features` | The features requested of the dependency | An array of strings | Rule M5 |
 | `default_features` | Whether the default features are requested | A boolean | Rule M5 |
-| `optional` | Whether the dependency is optional | A boolean | Rule M5; ADR 0025 |
+| `optional` | Whether the dependency is optional | A boolean | Rule M5; ADRs 0025, 0029 |
 | `target` | The platform the dependency is for | Absent, `null` or a non-empty string | Rule M5 |
 | `registry` | The index URL of another registry; absent means the same one | Absent, `null` or a non-empty string | Rule M5 |
 
@@ -138,6 +140,17 @@ reading already requires.
 
 A record that cannot be matched or read gives no answer, and the declaration
 stays refused.
+
+### How ADR 0029 reads a record
+
+ADR 0029 reads the records of a retargeting package and of its old and new
+target as rule M5 does (the same match by name, version and checksum, every
+matching record readable, all of them equal). It asks of the package whether
+each dependency on the retargeted crate has `optional` false and whether an item
+of `features` or `features2` names one, and of each target whether any
+dependency has `optional` true or any item starts with `dep:` or contains `/`.
+The conditions are in [cargo-lock.md](cargo-lock.md) section 4.2. A record that
+cannot be matched or read refuses the retarget (R14).
 
 ### What was checked
 
@@ -241,11 +254,11 @@ matching record are readable (section 1), and none of them has a dependency,
 other than a development dependency, with one of the names.
 A record whose `links` is not in the form of section 3 matches for neither use.
 
-Rule M5 and ADR 0025 also match a record the same way. They need at least one matching
+Rule M5 and ADRs 0025 and 0029 also match a record the same way. They need at least one matching
 record, every matching record readable as section 1 says for the rule, and all
 of them equal in `links`, the two tables and the dependencies. Anything else
 gives no description, and the rule does not apply (ADR 0025: the declaration
-stays refused).
+stays refused; ADR 0029: the retarget does).
 
 ## 5. Several index directories
 
