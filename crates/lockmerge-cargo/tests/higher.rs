@@ -657,7 +657,11 @@ fn higher_versions_from_both_branches_are_refused() {
     let text = merged(&second_pair("1.0.1", "1.0.0"));
     assert!(text.contains("name = \"x\"\nversion = \"1.0.1\""));
     assert!(!text.contains("name = \"x\"\nversion = \"1.0.0\""));
-    refused(&second_pair("1.0.0", "1.0.1"), "different branches");
+    // `w` then differs between the branches, which refuses before V4 does.
+    assert_eq!(
+        refused_somehow(&second_pair("1.0.0", "1.0.1")),
+        "core.UNPROVEN"
+    );
 }
 
 // Condition 6 and 7: nothing new is requested.
