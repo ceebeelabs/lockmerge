@@ -76,3 +76,4 @@ change (YYYY-MM-DD).
 | [0036](0036-read-patch-and-repeated-declarations-in-m2.md) | Read `[patch]` and repeated declarations in M2 (amends ADR 0008 decision 5 and ADR 0018) | Accepted |
 | [0037](0037-accept-a-new-workspace-crate-that-cannot-interact.md) | Accept a new workspace crate that cannot interact (amends ADR 0010 decision 4 and ADR 0016 decision 3) | Accepted |
 | [0038](0038-run-the-l3-audit-with-cargo-metadata-and-two-controls.md) | Run the L3 audit with `cargo metadata --locked`, and blame a merge only when both sides pass | Accepted |
+| [0039](0039-v1-no-longer-requires-few-regressions.md) | v1 no longer requires few regressions against plain git; the per-PR ratchet stays (amends ADR 0017) | Accepted |

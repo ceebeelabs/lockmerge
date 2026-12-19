@@ -98,7 +98,7 @@ fn eco_section(out: &mut String, e: &EcoReport, formats: &[&dyn Format]) {
     );
     let _ = writeln!(
         out,
-        "  False merges {} (must be 0); errors {} (must be 0); regressions {} of {} git-clean-correct (target 0; v1 allows 5%); exact {}",
+        "  False merges {} (must be 0); errors {} (must be 0); regressions {} of {} git-clean-correct (target 0); exact {}",
         m.false_merges, m.errors, m.regressions, m.git_clean_correct, m.exact
     );
     let _ = writeln!(

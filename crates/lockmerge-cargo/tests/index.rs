@@ -290,3 +290,97 @@ fn a_context_without_a_cache_refuses() {
     };
     assert_eq!(r.code.to_string(), "cargo.R15");
 }
+
+// ---- added path ids (ADR 0034) --------------------------------------------
+
+/// Each case in both branch orders: `None` merges to `expected`, `Some` is the
+/// refusal's code and a text its detail holds.
+fn in_both_orders(name: &str, refusal: Option<(&str, &str)>) {
+    let case = Case::load(&v6(name)).unwrap();
+    let swapped = case.swapped();
+    for (order, case) in [("as written", &case), ("swapped", &swapped)] {
+        let cx = Context::new(&case.manifests).with_index(&case.index);
+        let report = lockmerge_cargo::format()
+            .merge(
+                &Inputs {
+                    base: &case.base,
+                    ours: &case.ours,
+                    theirs: &case.theirs,
+                    path: "Cargo.lock",
+                },
+                &cx,
+            )
+            .unwrap();
+        match (report.outcome, refusal) {
+            (Outcome::Clean(clean), None) => {
+                assert_eq!(
+                    Some(clean.bytes()),
+                    case.expected.as_deref(),
+                    "{name}, {order}"
+                );
+                assert!(
+                    report.applied.iter().any(|a| a.rule == "cargo.V6"),
+                    "{name}, {order}"
+                );
+            }
+            (Outcome::Refused(r), Some((code, detail))) => {
+                assert_eq!(r.code.to_string(), code, "{name}, {order}");
+                assert!(
+                    r.facts
+                        .iter()
+                        .any(|(k, v)| *k == "detail" && v.contains(detail)),
+                    "{name}, {order}: {:?}",
+                    r.facts
+                );
+            }
+            (outcome, _) => panic!("{name}, {order}: {outcome:?}"),
+        }
+    }
+}
+
+#[test]
+fn added_path_ids_are_left_to_the_proof_over_the_merged_set() {
+    for name in [
+        "accept-added-members",
+        "accept-added-path-version",
+        "accept-added-path-versions-on-both",
+    ] {
+        in_both_orders(name, None);
+    }
+}
+
+#[test]
+fn an_added_git_id_beside_an_added_path_id_is_refused() {
+    in_both_orders(
+        "refuse-added-members-git-beside",
+        Some(("cargo.R15", "not a registry package")),
+    );
+}
+
+#[test]
+fn an_added_path_package_without_a_readable_merged_manifest_is_refused() {
+    for (what, detail) in [
+        ("missing", "extra/Cargo.toml: not in the fixture"),
+        ("unread", "`replace` is not read"),
+        ("conflict", "the text merge of extra/Cargo.toml conflicts"),
+    ] {
+        // Only V6 reads manifests here.
+        let name = format!("refuse-added-members-manifest-{what}");
+        in_both_orders(&name, Some(("cargo.R15", detail)));
+        // Where a path package moves (ADR 0018), an earlier rule reads them.
+        let detail = detail.replace("extra/", "tool/");
+        let name = format!("refuse-added-path-manifest-{what}");
+        in_both_orders(&name, Some(("cargo.R14", &detail)));
+    }
+}
+
+#[test]
+fn an_added_path_package_that_repeats_a_links_value_is_refused() {
+    for name in [
+        "refuse-added-members-share-links",
+        "refuse-added-path-and-registry-share-links",
+        "refuse-added-paths-share-links",
+    ] {
+        in_both_orders(name, Some(("cargo.R15", "share the native library `z`")));
+    }
+}

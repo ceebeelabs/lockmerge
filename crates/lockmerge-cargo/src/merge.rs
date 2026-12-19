@@ -3,7 +3,8 @@
 //! version, M3), `docs/formats/cargo-lock.md` section 4.2.
 
 use crate::codes::{self, M1, M2, M3, M5};
-use crate::manifest::{Decl, Source, dir_of};
+use crate::find::Found;
+use crate::manifest::{Decl, Kind, Source, dir_of};
 use crate::model::{Id, Package};
 use crate::shared::{Shared, admits, names, targets};
 use crate::sources::CRATES_IO;
@@ -126,11 +127,13 @@ fn m2(
         };
         edges.extend(chosen.into_iter().cloned());
     }
-    // No normal dependency cycle: Cargo rejects them, and the lockfile does
-    // not say which edges are dev-dependencies. A cycle through `id` in the
-    // graph of both branches' edges, with `id`'s edges as merged, is not
-    // proven valid, so it refuses (also when an input has such a cycle).
-    if let Some(via) = cycle_through(sh, id, &edges) {
+    // No normal or build dependency cycle: Cargo rejects them. The lockfile
+    // does not say which edges are dev-dependencies; the merged manifests do
+    // (ADR 0035). A cycle through `id` in the graph of both branches' edges,
+    // with `id`'s edges as merged, is not proven valid, so it refuses (also
+    // when an input has such a cycle).
+    let found = sh.found(cx);
+    if let Some(via) = cycle_through(sh, found.as_ref().ok().copied(), id, &edges) {
         return Err(format!(
             "the combined edges make a dependency cycle through {via}"
         ));
@@ -141,7 +144,7 @@ fn m2(
         return Err("a dependency resolves to several versions".into());
     }
 
-    let found = sh.found(cx).map_err(|f| f.text().to_string())?;
+    let found = found.map_err(|f| f.text().to_string())?;
     let Some((_, manifest)) = found.packages.get(id) else {
         return Err(format!("no manifest for {id}"));
     };
@@ -225,11 +228,11 @@ fn m2(
     })
 }
 
-/// The first package of the graph of ours' and theirs' edges, with `id`'s
-/// edges replaced by `edges`, that is on a cycle through `id`.
-fn cycle_through(sh: &Shared, id: &Id, edges: &BTreeSet<Id>) -> Option<Id> {
+/// `id`, if it is on a cycle in the graph of ours' and theirs' edges, with
+/// `id`'s edges replaced by `edges`, leaving out the edges [`followed`] does.
+fn cycle_through(sh: &Shared, found: Option<&Found>, id: &Id, edges: &BTreeSet<Id>) -> Option<Id> {
     let mut seen: BTreeSet<&Id> = BTreeSet::new();
-    let mut stack: Vec<&Id> = edges.iter().collect();
+    let mut stack: Vec<&Id> = edges.iter().filter(|to| followed(found, id, to)).collect();
     while let Some(next) = stack.pop() {
         if next == id {
             return Some(id.clone());
@@ -239,11 +242,29 @@ fn cycle_through(sh: &Shared, id: &Id, edges: &BTreeSet<Id>) -> Option<Id> {
         }
         for m in [&sh.models[1], &sh.models[2]] {
             if let Some(p) = m.packages.get(next) {
-                stack.extend(p.edges.iter());
+                stack.extend(p.edges.iter().filter(|to| followed(found, next, to)));
             }
         }
     }
     None
+}
+
+/// Whether the cycle check follows the edge `from` -> `to` (ADR 0035). It
+/// skips only an edge whose name the merged manifest of the path package
+/// `from` declares, and declares in dev-dependency tables alone. A registry or
+/// git package, and a package whose manifest is not read, have no such
+/// manifest here: all their edges are followed.
+fn followed(found: Option<&Found>, from: &Id, to: &Id) -> bool {
+    let Some((_, manifest)) = found.and_then(|f| f.packages.get(from)) else {
+        return true;
+    };
+    let mut kinds = manifest
+        .deps
+        .iter()
+        .filter(|(_, d)| d.package == to.name)
+        .map(|((kind, ..), _)| *kind)
+        .peekable();
+    kinds.peek().is_none() || kinds.any(|k| k != Kind::Dev)
 }
 
 fn to_set(ids: &BTreeSet<&Id>) -> BTreeSet<Id> {

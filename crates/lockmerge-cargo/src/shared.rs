@@ -70,7 +70,7 @@ pub struct Shared {
     /// Packages removed on one side and changed on the other that M3 may
     /// still prune; one left in the merged set is an R5 refusal.
     pub pending: RefCell<BTreeSet<Id>>,
-    /// The envelope found registry crates added by each side that were never
+    /// The envelope found packages added by each side that were never
     /// resolved together: `validate` must then prove their `links` (V6).
     pub links_proof: Cell<bool>,
     /// A feature comparison passed only for ADR 0025: `validate` must then

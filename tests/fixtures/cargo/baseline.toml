@@ -14,5 +14,6 @@ max_unverified = 0
 # the v1 release check needs at most 5% of git-clean-correct cases. Lowered to
 # 23 with rule F as amended by ADR 0024 (#115); 10 of 98 reachable cases then
 # resolve correctly. Lowered to 22 with ADR 0033 (#142); 11 of 98 reachable
-# cases then resolve correctly.
-max_regressions = 22
+# cases then resolve correctly. Lowered to 21 with ADR 0034 (#143); 12 of 98
+# reachable cases then resolve correctly.
+max_regressions = 21
