@@ -99,7 +99,8 @@ checks each merged lockfile against the manifests of the merged tree, for
 every `resolved-unverified` result. It must rebuild enough project files for
 Cargo (restored source trees from the original commits, or recorded target
 stubs, since manifests omit implicitly discovered targets) and list cases
-whose manifests do not merge cleanly as unaudited for the owner to review.
+whose manifests do not merge cleanly as unaudited, with no review needed
+(`docs/02-oracle.md` section 4).
 Acceptance: a Cargo failure on a correctly prepared tree is reported as
 `resolved-wrong`; a preparation failure is `audit-prep-failed` and never a
 wrong merge; unaudited results count against `max_unverified`.
