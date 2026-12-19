@@ -1,6 +1,6 @@
 # 0033. Read an inherited `default-features` (amends ADR 0016 decision 3)
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
 
 ## Context
