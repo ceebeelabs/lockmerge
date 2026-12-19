@@ -1,6 +1,6 @@
 # 0034. Let the merged manifests give a path package's `links` (amends ADR 0020)
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
 
 ## Context

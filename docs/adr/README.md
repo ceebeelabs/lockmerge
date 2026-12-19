@@ -71,7 +71,7 @@ change (YYYY-MM-DD).
 | [0031](0031-refuse-m1-when-it-would-combine-other-changes-of-both-branches.md) | Refuse M1 when it would combine other changes of both branches (amends ADR 0027 decision 3) | Accepted |
 | [0032](0032-count-withdrawn-manifest-entries-as-withdrawn-requests.md) | Count removed and changed manifest entries as withdrawn requests (amends ADR 0030 decision 2) | Accepted |
 | [0033](0033-read-an-inherited-default-features.md) | Read an inherited `default-features` (amends ADR 0016 decision 3) | Accepted |
-| [0034](0034-let-manifests-give-a-path-packages-links.md) | Let the merged manifests give a path package's `links` (amends ADR 0020) | Proposed |
+| [0034](0034-let-manifests-give-a-path-packages-links.md) | Let the merged manifests give a path package's `links` (amends ADR 0020) | Accepted |
 | [0035](0035-leave-dev-edges-out-of-the-cycle-check.md) | Leave dev-dependency edges out of the cycle check (amends ADR 0016 decision 3) | Proposed |
 | [0036](0036-read-patch-and-repeated-declarations-in-m2.md) | Read `[patch]` and repeated declarations in M2 (amends ADR 0008 decision 5 and ADR 0018) | Proposed |
 | [0037](0037-accept-a-new-workspace-crate-that-cannot-interact.md) | Accept a new workspace crate that cannot interact (amends ADR 0010 decision 4 and ADR 0016 decision 3) | Proposed |
