@@ -1,6 +1,6 @@
 # 0035. Leave dev-dependency edges out of the cycle check (amends ADR 0016 decision 3)
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
 
 ## Context
