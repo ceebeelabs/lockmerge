@@ -15,5 +15,6 @@ max_unverified = 0
 # 23 with rule F as amended by ADR 0024 (#115); 10 of 98 reachable cases then
 # resolve correctly. Lowered to 22 with ADR 0033 (#142); 11 of 98 reachable
 # cases then resolve correctly. Lowered to 21 with ADR 0034 (#143); 12 of 98
-# reachable cases then resolve correctly.
-max_regressions = 21
+# reachable cases then resolve correctly. Lowered to 20 with ADR 0036 (#145);
+# 13 of 98 reachable cases then resolve correctly.
+max_regressions = 20

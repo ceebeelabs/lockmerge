@@ -189,7 +189,7 @@ fn one_sided(
 /// commit is the one the branch locked. A value outside letters, digits, `.`,
 /// `_`, `-` and `/` is not compared, since Cargo may encode it in the lockfile.
 /// A registry declaration (the `registry` key is not read) names crates.io.
-fn names_source(declared: &Source, locked: &str) -> bool {
+pub(crate) fn names_source(declared: &Source, locked: &str) -> bool {
     match declared {
         Source::Registry => CRATES_IO.contains(&locked),
         Source::Path(_) => false,

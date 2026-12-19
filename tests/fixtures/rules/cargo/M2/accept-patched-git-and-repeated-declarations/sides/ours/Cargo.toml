@@ -1,0 +1,10 @@
+[workspace]
+members = ["app", "c", "utils"]
+resolver = "2"
+
+[workspace.dependencies]
+reedline = "0.47.0"
+utils = { path = "utils", version = "0.112.3" }
+
+[patch.crates-io]
+reedline = { git = "https://github.com/nushell/reedline", branch = "main" }

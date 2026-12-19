@@ -368,11 +368,27 @@ Applies to a path package P (no source) whose resolved edges differ in ours and
 theirs from base and from each other. Accept only if all hold:
 
 - a. The merged edge set E is: base edges, plus edges each side added, minus edges each side removed, with the same-name target in ours versus theirs resolved only by M1. If both sides changed the target of the same name differently without M1: refuse.
-- b. P is found in the merged manifest (4.5), and its dependency declarations are fully readable: names (using `package =` when renamed), requirement, `path`, `git` and `workspace = true` inheritance resolved against `[workspace.dependencies]` in the root manifest. Any form not read (unknown key, `[replace]` in any workspace manifest, a `[patch]` that is not read exactly or differs among the merged manifest, ours and theirs (4.5), a dependency in several tables with different requirements): refuse.
-- c. The set of distinct crate names in E equals the set declared in the manifest (all kinds: normal, dev, build, target-specific). One name with several resolved versions: refuse.
-- d. Each registry edge's version satisfies the declared requirement. Each path edge points to a path package whose manifest path matches the declared `path`, and, when the declaration also has a `version` requirement, whose version (from the merged manifest of that package) satisfies it. Git edges are accepted only if identical in base, ours and theirs.
+- b. P is found in the merged manifest (4.5), and its dependency declarations are fully readable: names (using `package =` when renamed), requirement, `path`, `git` and `workspace = true` inheritance resolved against `[workspace.dependencies]` in the root manifest. Any form not read (unknown key, `[replace]` in any workspace manifest, a `[patch]` that is not read exactly or differs among the merged manifest, ours and theirs (4.5), one package declared with different sources): refuse.
+- c. The set of distinct crate names in E equals the set declared in the manifest (all kinds: normal, dev, build, target-specific). One name with several resolved versions: refuse. A package declared more than once must have one source in every declaration (registry, the same `path`, or the same `git` URL and reference), and its edge must meet d for every declaration ([ADR 0036](../adr/0036-read-patch-and-repeated-declarations-in-m2.md)).
+- d. Each registry edge's version satisfies the declared requirement. Each path edge points to a path package whose manifest path matches the declared `path`, and, when the declaration also has a `version` requirement, whose version (from the merged manifest of that package) satisfies it. A git edge of a git declaration is accepted only if identical in base, ours and theirs. A git edge of a registry declaration is accepted only under `[patch.crates-io]` (below).
 - e. Every edge target exists in the merged set.
 - f. Only edges (not P's own name or version) differ. P's `version` must equal in ours, theirs and the merged manifest.
+
+**A patched registry declaration ([ADR 0036](../adr/0036-read-patch-and-repeated-declarations-in-m2.md)).**
+A git edge (`git+<url>[?<branch|tag|rev>=<value>]#<commit>`) meets a registry
+declaration only if all hold:
+
+- The merged root manifest's `[patch.crates-io]` has exactly one entry for the
+  crate: the key, or the `package` value when it has one. A table of any other
+  name, including a URL, is not read for this.
+- The entry has `git`, at most one of `branch`, `tag` and `rev`, optionally
+  `package`, and no other key. Each is a string. The URL and the reference key
+  and value equal the edge's, character for character, as for a source change
+  (4.4, R12). The commit is not compared with the manifest.
+- `[patch]` is equal in the merged manifest, ours and theirs (4.5).
+- The version satisfies the declared requirement.
+- The path package has the same edge in base, ours and theirs, and the git
+  package's lockfile entry (checksum and dependencies) is the same in all three.
 
 Accept case: base member `app` depends on serde; ours adds `anyhow`, theirs adds
 `tracing`; the merged manifest lists serde, anyhow and tracing; all three
@@ -701,6 +717,7 @@ no manifest (V6's proof reads the registry index cache; without it, R15 refuses.
 | M5 | two added crates lock `digest` 0.11.2 and 0.11.3, with identical index descriptions, and the one on the lower version admits the higher and requests nothing the other does not: 0.11.3 is kept | the requirement excludes 0.11.3; the descriptions differ; the dependency below differs; a feature selection or a changed package on the lower side; a path or git dependent; a cold index cache |
 | Feature comparisons (ADR 0025) | ours declares `itoa = "=1.0.1"`, moving the locked `itoa`, and theirs declares `lazy_static`, which both lockfiles hold alike and whose entry has no default feature (or a default of inert features): both declarations are kept; or theirs adds a new crate with no dependency | the entry's `default` enables an optional dependency, forwards (`dep/feature`, `dep?/feature`) or is in `features2`; the added crate depends on a package ours holds; both branches move a locked package; the declaration selects features, is optional or is named by a `[features]` entry; a declaration of ours is removed; a cold index cache |
 | M2 | member gets `anyhow` from ours and `tracing` from theirs; merged manifest lists both | merged manifest lists an extra dependency; or requirement not met by the resolved version, or a path target outside its `version` requirement; or manifest unavailable, or its text merge conflicts in any shape but the insertions of M4 |
+| M2, patched and repeated declarations (ADR 0036) | a registry declaration whose edge is the git package `[patch.crates-io]` names; a path declared with a `version` in `[dependencies]` and without one in `[dev-dependencies]` | another URL or reference; `[patch]` differs between the sides; the patched entry differs between inputs; a patch of another registry; declarations with different sources; one requirement not met; two versions |
 | M4 | both sides add a different dependency at the end of one member's `[dependencies]`; the text merge conflicts, both entries are kept, ours first | a hunk that edits a base line; another table; `[dependencies.<name>]`; a key both add or already there; a value over several lines; two hunks where one is an edit |
 | D | neither side changes a feature declaration, one-sided upgrade 0.8.4 to 0.8.5 (with another branch's feature change C refuses even an upgrade, as C(i) says) | one-sided downgrade to 0.8.3 |
 | F | rand_core bumped on both sides, same dependency names; a one-sided or M1 bump drops a dependency the new version's index entry never lists or lists only as a development dependency | 0.6.4 lacks `getrandom` that ours' 0.6.3 has (also with manifests unavailable; also one-sided; also via a changed dependent); the entry of the new version lists the dropped name as a normal or build dependency in any form, is missing or is unreadable |
