@@ -381,10 +381,21 @@ Path-version pair: `app` declares `lib = { path = "lib", version = ">=1.0.0" }`
 and both sides keep lib 1.0.0 (accept: edges combine). Refuse: ours bumps `lib`
 to 2.0.0, theirs pins `=1.0.0` and adds `anyhow`; the path matches but 2.0.0
 does not satisfy `=1.0.0` (condition d).
-M2 also refuses a combination that makes a normal dependency cycle through
-the package, and one whose merged `[features]`, membership or feature
-selection differs from either branch's (comparison as in C(i), except that the
-plain declaration the branch lacks may name a crate its lockfile does not hold or one with an identical entry in both lockfiles; C(i) and M1 e allow the same, ADR 0020).
+M2 also refuses a combination that makes a normal or build dependency cycle
+through the package ([ADR
+0035](../adr/0035-leave-dev-edges-out-of-the-cycle-check.md)). The check
+follows the edges of ours and theirs, with the package's own as merged. It
+skips an edge from a path package to a name when the merged manifest of that
+package declares the name in dev-dependency tables only (`[dev-dependencies]`
+or `[target.<cfg>.dev-dependencies]`, matched by package name, so `package =`
+renames count). All other edges are followed: a name also declared as a normal
+or build dependency (optional and target-specific ones included), a name the
+manifest does not declare, any edge of a registry or git package, and any edge
+of a path package whose merged manifest is not read. It also refuses one whose
+merged `[features]`, membership or feature selection differs from either
+branch's (comparison as in C(i), except that the plain declaration the branch
+lacks may name a crate its lockfile does not hold or one with an identical
+entry in both lockfiles; C(i) and M1 e allow the same, ADR 0020).
 Neighbor refuse cases: the merged manifest lists a fourth dependency that
 neither lockfile has an edge for (condition c); the merged manifest declares
 `anyhow = "2"` but ours resolved 1.0.80 (d); the manifest of `app` cannot be

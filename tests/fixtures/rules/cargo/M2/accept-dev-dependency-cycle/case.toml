@@ -1,0 +1,4 @@
+source = "Hand-built reduction of nushell/nushell 77fc10a6825b (nu-command depends on nu-protocol, whose dev-dependencies lead back to it); checksums are synthetic. Members a, b and c: a depends on b and b dev-depends on a in every input. Ours adds itoa to a and theirs adds serde to a; c already uses both."
+path = "Cargo.lock"
+outcome = "merged"
+applied = ["cargo.E1", "cargo.M2", "core.B1", "core.B1", "core.B1", "core.B1", "cargo.V2", "cargo.V3", "cargo.V4", "cargo.V5"]
