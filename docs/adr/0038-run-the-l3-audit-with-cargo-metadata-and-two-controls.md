@@ -1,7 +1,7 @@
 # 0038. Run the L3 audit with `cargo metadata --locked`, and blame a merge only when both sides pass
 
-- Status: Proposed
-- Date: 2026-12-18
+- Status: Accepted
+- Date: 2026-12-19
 
 ## Context
 
