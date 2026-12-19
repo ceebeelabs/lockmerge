@@ -2,13 +2,17 @@
 //!
 //! ```text
 //! lockmerge-bench check   [--fixtures DIR] [--release v1] [--driver-bin PATH] [--timeout-secs N]
+//! lockmerge-bench audit   [--fixtures DIR] [--restore] [--cache DIR] [--jobs N] [--cargo-bin PATH]
+//!                         [--driver-bin PATH] [--timeout-secs N]
 //! lockmerge-bench survey  --sources FILE [--cache DIR]
 //! lockmerge-bench extract --sources FILE --out DIR [--cache DIR] [--cargo-home DIR] [--date YYYY-MM-DD]
 //! ```
 //!
 //! Exit codes: 0 success, 1 the gate failed, 2 a usage or I/O error.
 //! `survey` and `extract` need the network and run by hand on the owner side.
+//! `audit` needs the network, or a `CARGO_HOME` that has every crate.
 
+use crate::audit::{AuditOpts, audit};
 use crate::check::{CheckOpts, check};
 use crate::extract::{ExtractOpts, extract};
 use crate::oracle::{CargoOracle, Oracle};
@@ -21,6 +25,7 @@ use std::time::Duration;
 
 const USAGE: &str = "usage:
   lockmerge-bench check   [--fixtures DIR] [--release v1] [--driver-bin PATH] [--timeout-secs N]
+  lockmerge-bench audit   [--fixtures DIR] [--restore] [--cache DIR] [--jobs N] [--cargo-bin PATH] [--driver-bin PATH] [--timeout-secs N]
   lockmerge-bench survey  --sources FILE [--cache DIR]
   lockmerge-bench extract --sources FILE --out DIR [--cache DIR] [--cargo-home DIR] [--date YYYY-MM-DD]";
 
@@ -42,6 +47,12 @@ impl Args {
                 Ok(Some(v))
             }
         }
+    }
+
+    /// Removes `--name` and says whether it was there.
+    fn flag(&mut self, name: &str) -> bool {
+        let found = self.rest.iter().position(|a| a == name);
+        found.map(|i| self.rest.remove(i)).is_some()
     }
 
     fn finish(self) -> Result<(), String> {
@@ -89,6 +100,36 @@ fn run(mut argv: Vec<String>) -> Result<i32, String> {
             let outcome = check(&opts, &formats);
             print!("{}", render(&outcome, &formats));
             Ok(if outcome.passed() { 0 } else { 1 })
+        }
+        "audit" => {
+            let fixtures = args
+                .take("--fixtures")?
+                .unwrap_or_else(|| "tests/fixtures".into());
+            let mut opts = AuditOpts::new(PathBuf::from(fixtures));
+            let restore = args.flag("--restore");
+            let cache = args.take("--cache")?;
+            if restore {
+                opts.restore = Some(cache.unwrap_or_else(|| "bench-cache".into()).into());
+            } else if cache.is_some() {
+                return Err("--cache needs --restore".into());
+            }
+            if let Some(s) = args.take("--jobs")? {
+                opts.jobs = s.parse().map_err(|_| "--jobs needs a number".to_string())?;
+            }
+            if let Some(c) = args.take("--cargo-bin")? {
+                opts.cargo.cargo = c.into();
+            }
+            opts.driver_bin = args.take("--driver-bin")?.map(PathBuf::from);
+            if let Some(s) = args.take("--timeout-secs")? {
+                let n: u64 = s
+                    .parse()
+                    .map_err(|_| "--timeout-secs needs a number".to_string())?;
+                opts.timeout = Duration::from_secs(n);
+            }
+            args.finish()?;
+            let report = audit(&opts)?;
+            print!("{}", report.render());
+            Ok(if report.passed() { 0 } else { 1 })
         }
         "survey" => {
             let sources = args.take("--sources")?.ok_or("--sources is required")?;

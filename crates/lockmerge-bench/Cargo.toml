@@ -24,3 +24,7 @@ sha2 = "0.10"
 # Read-only TOML parsing of case.toml, baseline.toml and the Cargo oracle
 # (docs/03-architecture.md section 4). MIT OR Apache-2.0.
 toml_edit = "0.25"
+
+[dev-dependencies]
+# The fake manifests and index of the audit cases (ADR 0038).
+lockmerge-core = { path = "../lockmerge-core", features = ["testkit"] }

@@ -30,7 +30,14 @@ pub struct Replayed {
     pub lm: Run,
     pub lm_swapped: Run,
     pub millis: u128,
+    /// The manifests of the tree the driver merge built, when it wrote the
+    /// lockfile: each file, or the paths git left unmerged.
+    pub manifests: Option<MergedManifests>,
 }
+
+/// `(repository-relative path, bytes)` of each merged manifest, or the paths
+/// of the manifests that did not merge cleanly.
+pub type MergedManifests = Result<Vec<(String, Vec<u8>)>, Vec<String>>;
 
 /// One merge, as git reports it.
 enum Merged {
@@ -227,6 +234,33 @@ fn merge(
     }
 }
 
+/// Reads the manifests of the tree the last merge left in the index.
+fn merged_manifests(dir: &Path, case: &Case) -> Result<MergedManifests, String> {
+    let rels: std::collections::BTreeSet<&str> =
+        case.manifests.iter().map(|m| m.rel.as_str()).collect();
+    let mut files = Vec::new();
+    let mut unmerged = Vec::new();
+    for rel in rels {
+        let out = git(dir, &["--literal-pathspecs", "ls-files", "-s", "--", rel])?;
+        let text = String::from_utf8_lossy(&out);
+        let stages: Vec<&str> = text
+            .lines()
+            .filter_map(|l| l.split_once('\t')?.0.split(' ').nth(2))
+            .collect();
+        if stages.iter().any(|s| *s != "0") {
+            unmerged.push(rel.to_string());
+        } else if !stages.is_empty() {
+            let bytes = git(dir, &["cat-file", "blob", &format!(":0:{rel}")])?;
+            files.push((rel.to_string(), bytes));
+        }
+    }
+    Ok(if unmerged.is_empty() {
+        Ok(files)
+    } else {
+        Err(unmerged)
+    })
+}
+
 /// Runs the plain merge, the driver merge and the swapped driver merge.
 pub fn replay(case: &Case, opts: &ReplayOpts) -> Result<Replayed, String> {
     let started = Instant::now();
@@ -265,6 +299,11 @@ pub fn replay(case: &Case, opts: &ReplayOpts) -> Result<Replayed, String> {
         true,
         home,
     ));
+    // Read before the swapped merge replaces the index.
+    let manifests = match &lm {
+        Run::Clean(_) => Some(merged_manifests(dir, case)?),
+        _ => None,
+    };
     let lm_swapped = as_run(merge(
         dir,
         case,
@@ -279,5 +318,6 @@ pub fn replay(case: &Case, opts: &ReplayOpts) -> Result<Replayed, String> {
         lm,
         lm_swapped,
         millis: started.elapsed().as_millis(),
+        manifests,
     })
 }
