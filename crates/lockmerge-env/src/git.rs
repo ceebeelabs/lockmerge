@@ -206,6 +206,22 @@ impl Git {
         Ok(mode.map(|m| String::from_utf8_lossy(m).into_owned()))
     }
 
+    /// Whether a directory above `path` that `base` has is not a directory
+    /// in `other`. Git may then take it as renamed there and move a file the
+    /// other branch added under it (`merge.directoryRenames`). This reads no
+    /// configuration and detects no renames: a removed directory counts too.
+    fn removes_parent(&self, base: &str, other: &str, path: &str) -> Result<bool, Why> {
+        const TREE: Option<&str> = Some("040000");
+        for (end, _) in path.match_indices('/') {
+            let dir = &path[..end];
+            if self.mode(base, dir)?.as_deref() == TREE && self.mode(other, dir)?.as_deref() != TREE
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Whether `side` lacks, or changed the type of, a `Cargo.toml` that
     /// `base` has. Rename detection is off, so a rename counts.
     fn deletes_manifest(&self, base: &str, side: &str) -> Result<bool, Why> {
@@ -427,7 +443,8 @@ impl GitManifests {
     }
 
     /// ADR 0037: the branch that alone added the manifest at `repo_path`, when
-    /// neither branch deletes a `Cargo.toml` of base.
+    /// neither branch deletes a `Cargo.toml` of base and the other branch
+    /// keeps every directory of base above it, so git leaves the file there.
     fn try_added(&self, repo_path: &str) -> Result<Option<Role>, Why> {
         let c = self.commits.as_ref().map_err(Clone::clone)?;
         let is_manifest = repo_path == "Cargo.toml" || repo_path.ends_with("/Cargo.toml");
@@ -437,18 +454,19 @@ impl GitManifests {
         if self.git.mode(&c.base, repo_path)?.is_some() {
             return Ok(None);
         }
-        let (role, mode) = match (
+        let (role, mode, other) = match (
             self.git.mode(&c.ours, repo_path)?,
             self.git.mode(&c.theirs, repo_path)?,
         ) {
-            (Some(mode), None) => (Role::Ours, mode),
-            (None, Some(mode)) => (Role::Theirs, mode),
+            (Some(mode), None) => (Role::Ours, mode, &c.theirs),
+            (None, Some(mode)) => (Role::Theirs, mode, &c.ours),
             _ => return Ok(None),
         };
         // A regular file: not a symlink, a directory or a submodule.
         if !matches!(mode.as_str(), "100644" | "100755")
             || self.git.deletes_manifest(&c.base, &c.ours)?
             || self.git.deletes_manifest(&c.base, &c.theirs)?
+            || self.git.removes_parent(&c.base, other, repo_path)?
         {
             return Ok(None);
         }

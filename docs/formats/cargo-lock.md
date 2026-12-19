@@ -639,7 +639,10 @@ repository are unread: R14.
 The merged manifest of a path is one branch's file when base and the other
 branch have no entry at it (`git ls-tree`), the file is a regular file, and
 neither branch deletes or changes the type of any `Cargo.toml` of base
-(`git diff-tree -r --no-renames --diff-filter=DT`, so a rename counts). Every
+(`git diff-tree -r --no-renames --diff-filter=DT`, so a rename counts). Also,
+every directory of base above the path is still a directory in the other
+branch; otherwise git's directory-rename handling (`merge.directoryRenames`)
+may move the added file. Every
 such manifest that is loaded must meet all of the following, else the merged
 manifests are unread (R14). "The other branch" is the one that did not add it.
 

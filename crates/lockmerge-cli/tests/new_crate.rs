@@ -38,6 +38,9 @@ fn read_tree(root: &Path, dir: &Path, out: &mut BTreeMap<String, String>) {
 struct Merge {
     sides: BTreeMap<&'static str, BTreeMap<String, String>>,
     expected: String,
+    /// Where git's directory-rename handling puts a file that a branch added,
+    /// with `merge.directoryRenames` on.
+    relocates: Option<&'static str>,
 }
 
 impl Merge {
@@ -55,7 +58,11 @@ impl Merge {
             })
             .collect();
         let expected = fs::read_to_string(case.join("expected")).unwrap();
-        Merge { sides, expected }
+        Merge {
+            sides,
+            expected,
+            relocates: None,
+        }
     }
 
     fn set(&mut self, side: &str, path: &str, text: &str) {
@@ -122,7 +129,14 @@ impl Merge {
         let install = repo.command(BIN).arg("install").output().unwrap();
         assert!(install.status.success());
         repo.write(".git/info/attributes", "Cargo.lock merge=lockmerge\n");
+        if self.relocates.is_some() {
+            repo.git(&["config", "merge.directoryRenames", "true"]);
+        }
         let out = repo.output(&["merge", "--no-ff", "--no-commit", second]);
+        if let Some(path) = self.relocates {
+            let listed = repo.output(&["ls-files", "--", path]);
+            assert!(!listed.stdout.is_empty(), "git did not place {path}");
+        }
         let unmerged = repo.output(&["ls-files", "-u", "--", "Cargo.lock"]);
         if unmerged.stdout.is_empty() {
             Ok(fs::read_to_string(repo.work().join("Cargo.lock")).unwrap())
@@ -495,4 +509,55 @@ fn a_new_crate_whose_name_the_other_lockfile_has_is_refused() {
         &package,
     );
     m.refuses("name", "is also in base's or the other branch's lockfile");
+}
+
+/// Theirs' crate in `plugins/`, a directory base has. With ours moving that
+/// directory away, git places the new manifest under the new name, where the
+/// declarations that name `plugins/nu-plugin` do not find it.
+#[test]
+fn a_new_crate_in_a_directory_the_other_branch_renamed_is_refused() {
+    const MOVED: &str = "plugins/nu-plugin/Cargo.toml";
+    let in_plugins = || {
+        let mut m = Merge::new();
+        for side in SIDES {
+            m.set(side, "plugins/README", "Plugins.\n");
+        }
+        m.edit(
+            &["theirs"],
+            "Cargo.toml",
+            "\"crates/nu-plugin\"",
+            "\"plugins/nu-plugin\"",
+        );
+        for path in [
+            "crates/nu-command/Cargo.toml",
+            "crates/nu-parser/Cargo.toml",
+        ] {
+            m.edit(
+                &["theirs"],
+                path,
+                "\"../nu-plugin\"",
+                "\"../../plugins/nu-plugin\"",
+            );
+        }
+        m.edit(
+            &["theirs"],
+            PLUGIN,
+            "\"../nu-protocol\"",
+            "\"../../crates/nu-protocol\"",
+        );
+        let plugin = m.get("theirs", PLUGIN);
+        m.remove("theirs", PLUGIN);
+        m.set("theirs", MOVED, &plugin);
+        // Git 2.50 looks for the directory's rename only when the adding
+        // branch also puts a file directly in it.
+        m.set("theirs", "plugins/NOTES", "Notes.\n");
+        m
+    };
+    in_plugins().accepts("plugins");
+
+    let mut m = in_plugins();
+    m.remove("ours", "plugins/README");
+    m.set("ours", "relocated/README", "Plugins.\n");
+    m.relocates = Some("relocated/nu-plugin/Cargo.toml");
+    m.refuses("dir-rename", "plugins/nu-plugin/Cargo.toml is missing on");
 }

@@ -727,6 +727,22 @@ fn a_manifest_only_one_branch_added_is_that_branchs_file() {
         add(r);
         delete(r);
     }));
+    // The other branch keeps no directory of base above the new manifest,
+    // which git may take as renamed.
+    let below = |r: &Repo| {
+        fs::create_dir_all(r.dir.join("old/sub")).unwrap();
+        r.write("old/sub/Cargo.toml", "[package]\nname = \"sub\"\n");
+    };
+    let (_r, m) = manifests(nothing, below);
+    assert_eq!(m.added("old/sub/Cargo.toml"), Some(Role::Theirs));
+    let (_r, m) = manifests(
+        |r| {
+            fs::create_dir(r.dir.join("moved")).unwrap();
+            fs::rename(r.dir.join("old"), r.dir.join("moved/old")).unwrap();
+        },
+        below,
+    );
+    assert_eq!(m.added("old/sub/Cargo.toml"), None);
     // A symlink is not a manifest file.
     refused(manifests(nothing, |r| {
         fs::create_dir(r.dir.join("new")).unwrap();
