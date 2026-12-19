@@ -1,0 +1,4 @@
+source = "Hand-built reduction of the shape of rust-lang/cargo merge 80faef77cb268a9c174d970403718dfaefcfbb1b (one branch moves a path package to another version while the other adds registry crates); a workspace of members app and tool with synthetic crate names and checksums, and an index cache written by hand in the layout of docs/formats/cargo-registry-index.md. Ours moves tool (links = native-tool) to 0.1.1; theirs adds beta (links = z)."
+path = "Cargo.lock"
+outcome = "merged"
+applied = ["cargo.E1", "cargo.D", "cargo.F", "cargo.B1", "cargo.C", "cargo.C", "core.B2", "core.B3", "core.B4", "core.B3", "cargo.V2", "cargo.V3", "cargo.V4", "cargo.V6", "cargo.V5"]
