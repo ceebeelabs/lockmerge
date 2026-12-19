@@ -34,6 +34,9 @@ pub struct Found {
     /// because a branch moved the package to another version (ADR 0018): the
     /// merged manifest of that directory declares the new version.
     pub superseded: BTreeSet<Id>,
+    /// The loaded manifests that one branch alone added, with that branch
+    /// (ADR 0037). Base and the other branch have no file at these paths.
+    pub added: BTreeMap<String, Role>,
 }
 
 pub(crate) fn manifest_path(dir: &str) -> Result<String, Unread> {
@@ -144,6 +147,13 @@ pub fn find_with(
             return Err(Unread(format!("two manifests are the path package {id}")));
         }
     }
+    let mut added = BTreeMap::new();
+    for dir in loaded.keys() {
+        let path = manifest_path(dir)?;
+        if let Some(role) = cx.manifests.added(&path) {
+            added.insert(path, role);
+        }
+    }
     let mut packages = BTreeMap::new();
     let mut gone = BTreeSet::new();
     for id in wanted {
@@ -163,6 +173,7 @@ pub fn find_with(
         packages,
         kept_both: kept.into_inner(),
         superseded: gone,
+        added,
     })
 }
 
@@ -267,7 +278,8 @@ pub struct Side {
     pub manifests: BTreeMap<String, Manifest>,
 }
 
-/// Reads the manifests of `role` at the paths of `found`.
+/// Reads the manifests of `role` at the paths of `found`, without those
+/// another branch added.
 pub fn read_side(found: &Found, role: Role, cx: &Context<'_>) -> Result<Side, Unread> {
     let get = |path: &str| -> Result<String, Unread> {
         match cx.manifests.side(role, path) {
@@ -283,7 +295,7 @@ pub fn read_side(found: &Found, role: Role, cx: &Context<'_>) -> Result<Side, Un
     let mut manifests = BTreeMap::new();
     manifests.insert(root_path.clone(), root);
     for (path, _) in found.packages.values() {
-        if *path == root_path {
+        if *path == root_path || found.added.get(path).is_some_and(|r| *r != role) {
             continue;
         }
         let m = parse(&get(path)?, dir_of(path), ws.as_ref())?;
@@ -309,6 +321,10 @@ pub type Mismatch = String;
 /// - a declaration the side has, equal to base's, that the merged manifest
 ///   lacks: the other branch removed it, which only withdraws a request.
 ///
+/// A crate the other branch added to the workspace (ADR 0037, `crate::added`)
+/// is also allowed: its manifest, its `members` entry and plain declarations
+/// of it by path.
+///
 /// `side_names` are the package names of the side's lockfile.
 pub fn covers(
     found: &Found,
@@ -330,6 +346,9 @@ pub fn keeps_declarations(found: &Found, side: &Side) -> Result<(), Mismatch> {
     }
     for (path, merged) in paths {
         let Some(own) = side.manifests.get(path) else {
+            if found.added.contains_key(path) {
+                continue;
+            }
             return Err(format!("{path} is not in the side's manifests"));
         };
         let merged = merged.selection();
@@ -385,12 +404,41 @@ fn covers_with(
     for (path, m) in found.packages.values() {
         paths.insert(path.as_str(), m);
     }
+    // The crates the other branch added, by directory (ADR 0037).
+    let new: BTreeMap<&str, &str> = found
+        .packages
+        .iter()
+        .filter(|(_, (path, _))| {
+            found.added.contains_key(path) && !side.manifests.contains_key(path)
+        })
+        .map(|(id, (path, _))| (dir_of(path), id.name.as_str()))
+        .collect();
     for (path, merged) in paths {
-        let (Some(own), Some(first)) = (side.manifests.get(path), base.manifests.get(path)) else {
+        let added = found.added.contains_key(path);
+        let own = side.manifests.get(path);
+        // Not part of what this branch resolved; ADR 0037 condition 3 covers
+        // it (`crate::added`).
+        if added && own.is_none() {
+            continue;
+        }
+        // Base lacks an added manifest, so nothing in it can be removed.
+        let first = match base.manifests.get(path) {
+            Some(m) => Some(m.selection()),
+            None if added => None,
+            None => return Err(format!("{path} is not in the side's manifests")),
+        };
+        let Some(own) = own else {
             return Err(format!("{path} is not in the side's manifests"));
         };
-        let (a, b, c) = (merged.selection(), own.selection(), first.selection());
-        same_selection(path, &a, &b, &c, side_names, identical)?;
+        let (mut a, b) = (merged.selection(), own.selection());
+        if let (Some((members, _)), Some((had, _))) = (&mut a.members, &b.members) {
+            members.retain(|e| {
+                had.contains(e)
+                    || has_glob(e)
+                    || !join(&found.root_dir, e).is_ok_and(|d| new.contains_key(d.as_str()))
+            });
+        }
+        same_selection(path, &a, &b, first.as_ref(), side_names, &new, identical)?;
     }
     Ok(())
 }
@@ -399,8 +447,9 @@ fn same_selection(
     path: &str,
     merged: &Selection,
     side: &Selection,
-    base: &Selection,
+    base: Option<&Selection>,
     side_names: &BTreeSet<&str>,
+    new: &BTreeMap<&str, &str>,
     identical: Option<&dyn Fn(&str) -> bool>,
 ) -> Result<(), Mismatch> {
     if merged.features != side.features {
@@ -417,6 +466,11 @@ fn same_selection(
         match side.decls.get(k) {
             Some(d) if d == decl => {}
             Some(_) => return Err(format!("the declaration of {} differs", key(k))),
+            // ADR 0037: a plain declaration of the crate the other branch
+            // added, by its path.
+            None if decl.is_plain()
+                && matches!(&decl.source, Source::Path(d)
+                    if new.get(d.as_str()) == Some(&decl.package.as_str())) => {}
             None => {
                 let plain = decl.is_plain() && decl.source == Source::Registry;
                 let name = decl.package.as_str();
@@ -444,7 +498,7 @@ fn same_selection(
         }
     }
     for (k, decl) in &side.decls {
-        if !merged.decls.contains_key(k) && base.decls.get(k) != Some(decl) {
+        if !merged.decls.contains_key(k) && base.and_then(|b| b.decls.get(k)) != Some(decl) {
             return Err(format!("the declaration of {} is gone", key(k)));
         }
     }

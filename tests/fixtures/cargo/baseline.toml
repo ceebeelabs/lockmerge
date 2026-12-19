@@ -16,5 +16,6 @@ max_unverified = 0
 # resolve correctly. Lowered to 22 with ADR 0033 (#142); 11 of 98 reachable
 # cases then resolve correctly. Lowered to 21 with ADR 0034 (#143); 12 of 98
 # reachable cases then resolve correctly. Lowered to 20 with ADR 0036 (#145);
-# 13 of 98 reachable cases then resolve correctly.
-max_regressions = 20
+# 13 of 98 reachable cases then resolve correctly. Lowered to 19 with
+# ADR 0037 (#146); 14 of 98 reachable cases then resolve correctly.
+max_regressions = 19

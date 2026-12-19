@@ -528,7 +528,7 @@ A package that joins or leaves the workspace counts with all its dependencies. T
 - R13. The merged lockfile satisfies the merged manifest for every part the rules above do not check (registry crates' requirements on each other, features). Not provable here; it is the job of the benchmark and CI check (section 6).
 - R15. An id added only by ours and a different id added only by theirs, and either side's id is a git source, or the `links` proof (4.5) fails: the cache is absent, unreadable or in a format we cannot read exactly; a registry id has no entry, or its checksum differs from the entry's; a git source id that only one side holds is in the merged set; a path package's merged manifest is missing, unread or in conflict; or two packages share a `links` value. Examples: ours adds git crate `native-a` to member a and theirs git crate `native-b` to member b, both `links = "sqlite3"` (always refused); ours adds `libgit2-sys` 0.11 and theirs 0.12 (both `links = "git2"`), or ours adds `libsqlite3-sys` and theirs `sqlite3-src` (both `links = "sqlite3"`).
 - Codes of the manifest rules in `lockmerge-cargo` that the list above does not number: `DOWNGRADE` (rule D), `FEATURES` (rules C and F: the merged manifests may select features the taken entry was not resolved with, or the entry lacks a dependency another version has, other than a one-sided bump of a registry crate whose new version's index entry does not list that dependency except as a development dependency ([ADR 0024](../adr/0024-accept-a-dropped-dependency-the-index-never-lists.md), [ADR 0027](../adr/0027-let-m1-accept-a-dependency-the-higher-version-never-lists.md))) and `REQUIREMENT` (rule B1: a merged path manifest does not admit the version taken). When M1's conditions fail the refusal is R3; when M2's fail, R6.
-- R14. A manifest is needed by a rule and any of the following holds: the commits are not identifiable (4.5), a manifest is missing on any side, the text merge of a manifest conflicts, a path package in the lockfile cannot be mapped to exactly one manifest with the same name and version, or the manifest uses a form we do not read. Refuse the rule (B1 refuses the merge when a version change needs a manifest) and apply the base rules.
+- R14. A manifest is needed by a rule and any of the following holds: the commits are not identifiable (4.5), a manifest is missing on any side (other than an added workspace crate that meets the conditions of 4.5), the text merge of a manifest conflicts, a path package in the lockfile cannot be mapped to exactly one manifest with the same name and version, or the manifest uses a form we do not read. Refuse the rule (B1 refuses the merge when a version change needs a manifest) and apply the base rules.
 
 Neighbors that **merge** (each needs its own test): both sides add the same
 crates; one side adds crates and the other none; both add the same entry byte-identically; one side bumps and the other
@@ -592,7 +592,8 @@ Sources: [gitattributes, custom merge driver](https://git-scm.com/docs/gitattrib
 blobs of base, ours and theirs with `git cat-file` and runs `git merge-file -p`
 on the three. A clean result is the merged manifest. A conflict, or a manifest
 missing on any side, means no manifest rules for the whole lockfile (R14),
-except for the one conflict shape of rule M4 below. A clean result is
+except for the one conflict shape of rule M4 and an added workspace crate
+(both below). A clean result is
 exactly the text that git itself produces for those manifests when its merge
 is clean, so it is not a dependency-level merge of our own. The index content is not
 read (stage 0 does not exist at driver time); the one use of the index is the comparison `git diff --cached --quiet HEAD` of "Proof of ours", and the working tree is never
@@ -632,6 +633,41 @@ hold that package name); `exclude` must be literal. Any other glob, an
 unlisted member, a `[replace]` table, a dependency key not read
 (`registry`, `artifact`, `default_features`, ...) and a path that leaves the
 repository are unread: R14.
+
+**An added workspace crate**
+([ADR 0037](../adr/0037-accept-a-new-workspace-crate-that-cannot-interact.md)).
+The merged manifest of a path is one branch's file when base and the other
+branch have no entry at it (`git ls-tree`), the file is a regular file, and
+neither branch deletes or changes the type of any `Cargo.toml` of base
+(`git diff-tree -r --no-renames --diff-filter=DT`, so a rename counts). Also,
+every directory of base above the path is still a directory in the other
+branch; otherwise git's directory-rename handling (`merge.directoryRenames`)
+may move the added file. Every
+such manifest that is loaded must meet all of the following, else the merged
+manifests are unread (R14). "The other branch" is the one that did not add it.
+
+- It is not the workspace root, and the adding branch's lockfile has its
+  package. No package of that name is in base's or the other branch's lockfile.
+- Read under the merged workspace it gives the same name, version, edition,
+  resolver, `links`, `[features]` and declarations, version requirements
+  included, as under the adding branch's.
+- No `[workspace] members` glob is one base lacks, and `exclude` is the same in
+  base, ours, theirs and the merge.
+- Each declaration resolves to a dependency of the package in the adding
+  branch's lockfile. Its crate name is not in the other branch's lockfile, or
+  it is a plain registry or path declaration whose target both lockfiles hold
+  with the same checksum and dependency ids, and the target has no `default`
+  feature or an inert one (every item is another inert feature of the same
+  crate). A registry target's features come from the index, a path target's
+  from its merged manifest. A git target is refused.
+- No item of its `[features]` table names a dependency whose crate is in the
+  other branch's lockfile.
+
+The comparisons with the other branch's manifests (M1 e, M2, C) then skip the
+added manifest and accept its new literal `members` entry and new plain path
+declarations of it. The comparisons of M5 and of ADR 0025 do not, and refuse.
+ADR 0030's check applies unchanged. No index field or manifest key is read that
+the rules above do not already read.
 
 **Inherited declarations.** A declaration with `workspace = true` may have only
 the keys `features`, `optional` and `default-features`

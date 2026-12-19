@@ -20,6 +20,9 @@
 //! - Two compatible versions that the branches add, one each, are one when the
 //!   index cache, the lockfiles and the manifests prove the higher serves both
 //!   and nothing new is requested (M5, ADR 0026); otherwise V4 refuses (R8).
+//! - A crate one branch added to the workspace is read from that branch's
+//!   manifest when it cannot interact with the other branch (ADR 0037);
+//!   otherwise the manifest rules refuse (R14).
 //! - [`union`] reads a manifest text conflict that is two insertions in one
 //!   dependency table as both (M4, ADR 0019); every other conflict is R14.
 //! - A source change one branch made to a git or registry package is a
@@ -47,6 +50,7 @@
 
 #![forbid(unsafe_code)]
 
+mod added;
 mod codes;
 pub mod find;
 mod higher;

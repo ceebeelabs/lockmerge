@@ -654,3 +654,98 @@ fn a_manifest_conflict_carries_the_diff3_text() {
         ManifestResult::Conflicted(expected.into_bytes())
     );
 }
+
+/// ADR 0037: a manifest one branch alone added is that branch's file, unless a
+/// branch deletes or renames a `Cargo.toml` of base.
+#[test]
+fn a_manifest_only_one_branch_added_is_that_branchs_file() {
+    const NEW: &str = "new/Cargo.toml";
+    /// The manifests of base `Cargo.toml` and `old/Cargo.toml`, after each
+    /// branch's edit.
+    fn manifests(ours: impl Fn(&Repo), theirs: impl Fn(&Repo)) -> (Repo, GitManifests) {
+        let r = Repo::new();
+        fs::create_dir(r.dir.join("old")).unwrap();
+        r.write("Cargo.toml", "[workspace]\n");
+        r.write("old/Cargo.toml", "[package]\nname = \"old\"\n");
+        let base = r.commit("base");
+        r.git(&["checkout", "-q", "-b", "side"]);
+        theirs(&r);
+        r.git(&["add", "-A"]);
+        r.git(&["commit", "-q", "--allow-empty", "-m", "theirs"]);
+        let theirs = r.git(&["rev-parse", "HEAD"]);
+        r.git(&["checkout", "-q", "main"]);
+        ours(&r);
+        r.git(&["add", "-A"]);
+        r.git(&["commit", "-q", "--allow-empty", "-m", "ours"]);
+        let ours = r.git(&["rev-parse", "HEAD"]);
+        // Rename detection must not matter.
+        r.git(&["config", "diff.renames", "true"]);
+        let git = Git::new().in_dir(&r.dir);
+        let commits = Identified { base, ours, theirs };
+        let m = GitManifests::with_commits(git, commits);
+        (r, m)
+    }
+    let add = |r: &Repo| {
+        fs::create_dir_all(r.dir.join("new")).unwrap();
+        r.write(NEW, "[package]\nname = \"new\"\n");
+    };
+    let nothing = |_: &Repo| {};
+    let bytes = b"[package]\nname = \"new\"\n".to_vec();
+
+    let (_r, m) = manifests(nothing, add);
+    assert_eq!(m.added(NEW), Some(Role::Theirs));
+    assert_eq!(m.merged(NEW), ManifestResult::Merged(bytes.clone()));
+    assert_eq!(m.added("old/Cargo.toml"), None);
+    let (_r, m) = manifests(add, nothing);
+    assert_eq!(m.added(NEW), Some(Role::Ours));
+    assert_eq!(m.merged(NEW), ManifestResult::Merged(bytes));
+
+    let refused = |(_r, m): (Repo, GitManifests)| {
+        assert_eq!(m.added(NEW), None);
+        assert!(matches!(m.merged(NEW), ManifestResult::Unavailable(_)));
+    };
+    // Added on both sides, even alike.
+    refused(manifests(add, add));
+    // Present in base and missing on one side.
+    let (_r, m) = manifests(nothing, |r| {
+        fs::remove_file(r.dir.join("old/Cargo.toml")).unwrap()
+    });
+    assert_eq!(m.added("old/Cargo.toml"), None);
+    assert!(matches!(
+        m.merged("old/Cargo.toml"),
+        ManifestResult::Unavailable(_)
+    ));
+    // Either branch deletes or renames a manifest.
+    let delete = |r: &Repo| fs::remove_file(r.dir.join("old/Cargo.toml")).unwrap();
+    let rename = |r: &Repo| {
+        fs::create_dir(r.dir.join("moved")).unwrap();
+        fs::rename(r.dir.join("old/Cargo.toml"), r.dir.join("moved/Cargo.toml")).unwrap();
+    };
+    refused(manifests(delete, add));
+    refused(manifests(rename, add));
+    refused(manifests(nothing, |r| {
+        add(r);
+        delete(r);
+    }));
+    // The other branch keeps no directory of base above the new manifest,
+    // which git may take as renamed.
+    let below = |r: &Repo| {
+        fs::create_dir_all(r.dir.join("old/sub")).unwrap();
+        r.write("old/sub/Cargo.toml", "[package]\nname = \"sub\"\n");
+    };
+    let (_r, m) = manifests(nothing, below);
+    assert_eq!(m.added("old/sub/Cargo.toml"), Some(Role::Theirs));
+    let (_r, m) = manifests(
+        |r| {
+            fs::create_dir(r.dir.join("moved")).unwrap();
+            fs::rename(r.dir.join("old"), r.dir.join("moved/old")).unwrap();
+        },
+        below,
+    );
+    assert_eq!(m.added("old/sub/Cargo.toml"), None);
+    // A symlink is not a manifest file.
+    refused(manifests(nothing, |r| {
+        fs::create_dir(r.dir.join("new")).unwrap();
+        std::os::unix::fs::symlink("../old/Cargo.toml", r.dir.join(NEW)).unwrap();
+    }));
+}

@@ -391,7 +391,7 @@ fn is_excluded(entry: &str, dir: &str) -> bool {
 
 /// The keys of the dependencies the items of the `[features]` entry `name`
 /// name, following the manifest's own features.
-fn named_by(manifest: &Manifest, name: &str) -> Result<BTreeSet<String>, Fail> {
+pub(crate) fn named_by(manifest: &Manifest, name: &str) -> Result<BTreeSet<String>, Fail> {
     let is_dep = |key: &str| manifest.deps.keys().any(|k| k.2 == key);
     let mut keys = BTreeSet::new();
     let mut seen: BTreeSet<&str> = BTreeSet::new();
