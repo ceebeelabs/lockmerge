@@ -36,8 +36,11 @@ consistent, and writes it back in the package manager's exact format.
 
 lockmerge combines what is provably unambiguous and refuses everything else.
 When it can't prove a merge is correct, it exits non-zero and git leaves its
-usual conflict markers, so the outcome is never worse than today. A silently
-wrong lockfile is the one outcome lockmerge must never produce.
+conflict markers. A silently wrong lockfile is the one outcome lockmerge must
+never produce.
+
+lockmerge sometimes refuses merges that plain git completes. The file is then
+left conflicted, and you resolve `Cargo.lock` as you would without lockmerge.
 
 ## Planned formats
 

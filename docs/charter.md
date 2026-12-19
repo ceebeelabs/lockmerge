@@ -20,8 +20,9 @@ by meaning rather than by lines:
 
 **Combine what is provably unambiguous, refuse everything else, never
 guess.** When the driver can't prove a merge is correct, it exits non-zero
-and leaves git's normal conflict markers, so the outcome is no worse than
-today. A silently wrong lockfile is the one unacceptable outcome.
+and leaves conflict markers for the user to resolve, even where plain git
+would have completed the merge. A silently wrong lockfile is the one
+unacceptable outcome.
 
 ## Why
 
