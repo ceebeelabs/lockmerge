@@ -2,6 +2,7 @@
 //! 0007). The binary is `lockmerge-bench`; see [`cli`].
 
 pub mod attribution;
+pub mod audit;
 pub mod case;
 pub mod check;
 pub mod classify;

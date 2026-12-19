@@ -70,3 +70,4 @@ change (YYYY-MM-DD).
 | [0030](0030-refuse-when-one-branchs-requests-meet-what-the-other-changed.md) | Refuse when one branch's feature requests meet what the other changed (amends ADR 0008 decision 4, ADR 0016 decision 3 and ADR 0020 decision 2) | Accepted |
 | [0031](0031-refuse-m1-when-it-would-combine-other-changes-of-both-branches.md) | Refuse M1 when it would combine other changes of both branches (amends ADR 0027 decision 3) | Accepted |
 | [0032](0032-count-withdrawn-manifest-entries-as-withdrawn-requests.md) | Count removed and changed manifest entries as withdrawn requests (amends ADR 0030 decision 2) | Accepted |
+| [0038](0038-run-the-l3-audit-with-cargo-metadata-and-two-controls.md) | Run the L3 audit with `cargo metadata --locked`, and blame a merge only when both sides pass | Proposed |
