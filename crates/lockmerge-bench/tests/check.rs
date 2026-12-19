@@ -658,3 +658,93 @@ fn a_tree_digest_does_not_replace_the_hash_of_a_lockfile() {
         "{failures:?}"
     );
 }
+
+/// `app` and `lib` are path packages; `dep` is from the registry. Unrelated
+/// packages between them keep the two branches' hunks apart.
+fn two_members(app_edge: bool, lib_edge: bool, dep: bool) -> Vec<u8> {
+    let edge = |on: bool| if on { " \"dep\",\n" } else { "" };
+    let pad: Vec<String> = (0..4).map(|i| format!("m{i}")).collect();
+    let mut s = String::from(HEAD);
+    s.push_str(&format!(
+        "[[package]]\nname = \"app\"\nversion = \"0.1.0\"\ndependencies = [\n \"anchor\",\n{}]\n",
+        edge(app_edge)
+    ));
+    s.push_str("\n[[package]]\nname = \"anchor\"\nversion = \"0.1.0\"\n");
+    if dep {
+        s.push_str("\n[[package]]\nname = \"dep\"\nversion = \"1.0.0\"\nsource = \"registry+x\"\nchecksum = \"d\"\n");
+    }
+    for p in &pad {
+        s.push_str(&format!(
+            "\n[[package]]\nname = \"{p}\"\nversion = \"0.1.0\"\n"
+        ));
+    }
+    s.push_str(&format!(
+        "\n[[package]]\nname = \"lib\"\nversion = \"0.1.0\"\ndependencies = [\n \"anchor\",\n{}]\n",
+        edge(lib_edge)
+    ));
+    s.into_bytes()
+}
+
+fn option_b_report(c: &[Vec<u8>; 4]) -> String {
+    let fx = Fixtures::new(BASELINE);
+    add(&fx, "aaaaaaaaaaaa", "reachable", c);
+    let (_d, bin) = driver("exit 1");
+    lockmerge_bench::report::render(&run(&fx, &bin, &[]), &[])
+}
+
+#[test]
+fn option_b_counts_a_correct_clean_merge_as_no_longer_a_regression() {
+    let out = option_b_report(&clean_case());
+    assert!(
+        out.contains("refused cases 1: git-clean-correct 1"),
+        "{out}"
+    );
+    let line = |label: &str| {
+        out.lines()
+            .find(|l| l.trim_start().starts_with(label))
+            .unwrap_or_else(|| panic!("no `{label}` in {out}"))
+            .to_string()
+    };
+    assert!(line("today (refuse)").contains("regressions 1, false merges 0"));
+    assert!(line("no veto").contains("regressions 0, false merges 0"));
+}
+
+#[test]
+fn option_b_shows_which_check_vetoes_a_dangling_clean_merge() {
+    // cargo#2302: ours drops `dep` with its only user, theirs adds a user.
+    let base = two_members(true, false, true);
+    let ours = two_members(false, false, false);
+    let theirs = two_members(true, true, true);
+    let expected = two_members(false, true, true);
+    let out = option_b_report(&[base, ours, theirs, expected]);
+    assert!(out.contains("git-clean-wrong 1"), "{out}");
+    assert!(out.contains("rejected by L0, L1, parse"), "{out}");
+    assert!(out.contains("differs: missing package dep 1.0.0"), "{out}");
+    assert!(
+        out.contains("no veto                      regressions 0, false merges 1"),
+        "{out}"
+    );
+    assert!(
+        out.contains("veto L0, L1                  regressions 0, false merges 0"),
+        "{out}"
+    );
+}
+
+#[test]
+fn option_b_counts_a_wrong_merge_that_no_check_sees() {
+    let [base, ours, theirs, _] = clean_case();
+    // Git merges both changes; the project committed only ours.
+    let out = option_b_report(&[base, ours.clone(), theirs, ours]);
+    assert!(out.contains("git-clean-wrong 1"), "{out}");
+    // L0, L1, parse and R6 see nothing. Only the base manifest is saved, so
+    // R5 cannot run, and a check that cannot run never vetoes.
+    assert!(out.contains("not run: R5"), "{out}");
+    assert!(
+        out.contains("veto L0, L1                  regressions 0, false merges 1"),
+        "{out}"
+    );
+    assert!(
+        out.contains("veto L0, L1, parse, R5, R6   regressions 0, false merges 1"),
+        "{out}"
+    );
+}

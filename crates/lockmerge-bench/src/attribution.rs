@@ -47,12 +47,12 @@ pub struct Diagnosed {
 /// The merged manifest of a path, from the case's saved manifests: the three
 /// sides run through `git merge-file`, as the driver's `Git` implementation
 /// does. Anything it cannot establish is `Unavailable`, the safe direction.
-struct SavedManifests<'a> {
-    case: &'a Case,
+pub(crate) struct SavedManifests<'a> {
+    pub(crate) case: &'a Case,
 }
 
 impl SavedManifests<'_> {
-    fn side(&self, side: &str, path: &str) -> Option<&[u8]> {
+    pub(crate) fn saved(&self, side: &str, path: &str) -> Option<&[u8]> {
         self.case
             .manifests
             .iter()
@@ -68,16 +68,16 @@ impl Manifests for SavedManifests<'_> {
             Role::Ours => "ours",
             Role::Theirs => "theirs",
         };
-        self.side(name, repo_path)
+        self.saved(name, repo_path)
             .map(<[u8]>::to_vec)
             .ok_or_else(|| Why(format!("`{repo_path}` is not saved on {name}")))
     }
 
     fn merged(&self, repo_path: &str) -> ManifestResult {
         let (Some(b), Some(o), Some(t)) = (
-            self.side("base", repo_path),
-            self.side("ours", repo_path),
-            self.side("theirs", repo_path),
+            self.saved("base", repo_path),
+            self.saved("ours", repo_path),
+            self.saved("theirs", repo_path),
         ) else {
             return ManifestResult::Unavailable(Why(format!(
                 "`{repo_path}` is not saved on all three sides"

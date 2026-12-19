@@ -10,6 +10,7 @@ use crate::classify::{
 };
 use crate::gate::{Baseline, TOTAL_BUDGET, budget_of, gate, load_baseline, release_v1};
 use crate::metrics::{CaseResult, Metrics, compute};
+use crate::option_b;
 use crate::oracle::for_ecosystem;
 use crate::replay::{DEFAULT_TIMEOUT, ReplayOpts, replay};
 use crate::selftest;
@@ -313,6 +314,7 @@ fn run_case(
         attribution: None,
         waived: false,
         pr_branch: case.meta.pr_branch,
+        option_b: None,
     };
     let replayed = match replay(case, opts) {
         Ok(r) => r,
@@ -340,6 +342,8 @@ fn run_case(
     }
     let exact = verdict.class == Class::ResolvedCorrect
         && matches!(&replayed.lm, Run::Clean(b) if *b == case.expected);
+    let option_b = matches!(verdict.class, Class::Refused | Class::RefusedCorrect)
+        .then(|| option_b::measure(case, oracle, &view, &replayed));
     CaseResult {
         id: case.id.clone(),
         kind,
@@ -351,6 +355,7 @@ fn run_case(
         attribution,
         waived: case.meta.waiver.is_some(),
         pr_branch: case.meta.pr_branch,
+        option_b,
     }
 }
 
