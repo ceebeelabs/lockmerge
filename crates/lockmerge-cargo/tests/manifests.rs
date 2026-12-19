@@ -129,10 +129,72 @@ lib = { workspace = true }
     // Other keys beside `workspace = true`, and a crate the workspace lacks.
     for dep in [
         r#"serde = { workspace = true, default-features = false }"#,
+        r#"serde = { workspace = true, default_features = true }"#,
+        r#"serde = { workspace = true, version = "1" }"#,
         r#"anyhow = { workspace = true }"#,
     ] {
         let text = format!("[package]\nname = \"app\"\n[dependencies]\n{dep}\n");
         assert!(parse(&text, "app", Some(ws)).is_err(), "{dep}");
+    }
+}
+
+#[test]
+fn reads_an_inherited_default_features_only_with_one_meaning() {
+    let read = |workspace: &str, member: &str| {
+        let root = format!(
+            "[workspace]\n[workspace.dependencies]\nx = {{ version = \"1\"{workspace} }}\n"
+        );
+        let root = parse(&root, "", None).unwrap();
+        let text = format!(
+            "[package]\nname = \"app\"\n[dependencies]\nx = {{ workspace = true{member} }}\n"
+        );
+        parse(&text, "app", root.workspace.as_ref())
+            .map(|m| m.deps[&(Kind::Normal, None, "x".to_string())].default_features)
+    };
+    let (on, off) = (", default-features = true", ", default-features = false");
+    for (workspace, member, expected) in [
+        ("", on, true),
+        (on, on, true),
+        (off, on, true),
+        (off, off, false),
+        ("", "", true),
+        (on, "", true),
+        (off, "", false),
+    ] {
+        assert_eq!(
+            read(workspace, member).ok(),
+            Some(expected),
+            "{workspace:?} {member:?}"
+        );
+    }
+    for workspace in ["", on] {
+        assert!(read(workspace, off).is_err(), "{workspace:?}");
+    }
+}
+
+/// The manifests of nushell at the merge 5ed783164d8d: the workspace turns the
+/// default features of `rstest` off, one member repeats that and one does not.
+#[test]
+fn reads_the_inherited_declarations_of_nushell() {
+    macro_rules! saved {
+        ($path:literal) => {
+            include_str!(concat!(
+                "../../../tests/fixtures/cargo/nushell-nushell/5ed783164d8d/manifests/ours/",
+                $path
+            ))
+        };
+    }
+    let root = parse(saved!("Cargo.toml"), "", None).unwrap();
+    for (dir, text) in [
+        ("crates/nu-json", saved!("crates/nu-json/Cargo.toml")),
+        (
+            "crates/nu-test-support",
+            saved!("crates/nu-test-support/Cargo.toml"),
+        ),
+    ] {
+        let m = parse(text, dir, root.workspace.as_ref()).unwrap();
+        assert!(m.decls_of("rstest").all(|d| !d.default_features), "{dir}");
+        assert_eq!(m.decls_of("rstest").count(), 1, "{dir}");
     }
 }
 
@@ -369,7 +431,15 @@ fn side_of(files: &[(&str, &str)]) -> FakeManifests {
 /// Coverage of the merged manifests against ours, with one member `m` whose
 /// merged manifest is `merged_m` and whose own (and base's) is `own_m`.
 fn coverage(merged_m: &str, own_m: &str, ours_names: &[&str]) -> Result<(), String> {
-    let root = "[workspace]\nmembers = [\"m\"]\n";
+    coverage_in(
+        "[workspace]\nmembers = [\"m\"]\n",
+        merged_m,
+        own_m,
+        ours_names,
+    )
+}
+
+fn coverage_in(root: &str, merged_m: &str, own_m: &str, ours_names: &[&str]) -> Result<(), String> {
     let mm = merged(&[
         ("Cargo.toml", root.to_string()),
         ("m/Cargo.toml", merged_m.to_string()),
@@ -421,6 +491,24 @@ fn coverage_refuses_a_changed_feature_selection() {
     ] {
         assert!(coverage(&merged_m, &own, &["rand"]).is_err(), "{merged_m}");
     }
+}
+
+#[test]
+fn coverage_compares_the_effective_inherited_default_features() {
+    let root = "[workspace]\nmembers = [\"m\"]\n[workspace.dependencies]\n\
+                rand = { version = \"0.8\", default-features = false }\n";
+    let unset = member("m", "rand = { workspace = true }\n");
+    let off = member(
+        "m",
+        "rand = { workspace = true, default-features = false }\n",
+    );
+    let on = member(
+        "m",
+        "rand = { workspace = true, default-features = true }\n",
+    );
+    assert_eq!(coverage_in(root, &off, &unset, &["rand"]), Ok(()));
+    assert!(coverage_in(root, &on, &unset, &["rand"]).is_err());
+    assert!(coverage_in(root, &unset, &on, &["rand"]).is_err());
 }
 
 #[test]

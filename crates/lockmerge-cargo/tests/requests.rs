@@ -140,8 +140,12 @@ impl Merge {
 
     /// Merges to `expected` in both branch orders.
     fn merges(&self, expected: &[Package]) {
+        self.merges_with(expected, |m| m);
+    }
+
+    fn merges_with(&self, expected: &[Package], edit: impl Fn(FakeManifests) -> FakeManifests) {
         for swapped in [false, true] {
-            let report = self.run_with(swapped, |m| m);
+            let report = self.run_with(swapped, &edit);
             let Outcome::Clean(clean) = report.outcome else {
                 panic!("refused (swapped {swapped}): {:?}", report.outcome);
             };
@@ -510,4 +514,72 @@ fn a_request_that_does_not_reach_the_dropped_version_merges() {
     let case = m1_below_a_dependent(("leaf = \"1\"", "leaf = \"1.0\""));
     const ON_SERDE: Package = ("client", "1.0.0", &["serde"]);
     case.merges(&[APP_SERDE, ON_SERDE, LEAF, SERDE_HIGH]);
+}
+
+/// ADR 0033: `leaf` is declared in the workspace, as nushell declares `rstest`,
+/// and `app` inherits it. `ws` and `member` are the text after the workspace's
+/// `version` and the member's `workspace = true`.
+fn inherits(ws: &str, member: &str) -> (Merge, impl Fn(FakeManifests) -> FakeManifests) {
+    let root = format!("{ROOT}\n[workspace.dependencies]\nleaf = {{ version = \"1\"{ws} }}\n");
+    let manifest = deps(&format!(
+        "client = \"1\"\nleaf = {{ workspace = true{member} }}\n"
+    ));
+    let mut case = updates_beside_the_same_change();
+    case.base.1 = manifest.clone();
+    case.ours.1 = manifest.clone();
+    case.theirs.1 = manifest.clone();
+    case.merged = manifest;
+    let edit = move |mut m: FakeManifests| {
+        m = m.with("Cargo.toml", ManifestResult::Merged(root.clone().into()));
+        for role in [Role::Base, Role::Ours, Role::Theirs] {
+            m = m.with_side(role, "Cargo.toml", root.as_bytes());
+        }
+        m
+    };
+    (case, edit)
+}
+
+const ON: &str = ", default-features = true";
+const OFF: &str = ", default-features = false";
+
+#[test]
+fn an_inherited_default_features_with_one_meaning_merges() {
+    for (ws, member) in [
+        ("", ON),
+        (ON, ON),
+        (OFF, ON),
+        (OFF, OFF),
+        ("", ""),
+        (ON, ""),
+        (OFF, ""),
+    ] {
+        let (case, edit) = inherits(ws, member);
+        case.merges_with(&[APP, CLIENT, LEAF_NEW, STORE_NEW], edit);
+    }
+}
+
+#[test]
+fn an_inherited_default_features_without_one_meaning_is_refused() {
+    for (ws, member) in [
+        // What these two mean depends on the edition.
+        ("", OFF),
+        (ON, OFF),
+        // Every other key, and the underscore spelling.
+        (OFF, ", default_features = false"),
+        (", default_features = false", ""),
+        (", default_features = false", OFF),
+        (OFF, ", default-features = \"false\""),
+        (OFF, ", default-features = false, version = \"1\""),
+        (OFF, ", default-features = false, package = \"leaf\""),
+        (OFF, ", default-features = false, public = true"),
+    ] {
+        let (case, edit) = inherits(ws, member);
+        for swapped in [false, true] {
+            let report = case.run_with(swapped, &edit);
+            let Outcome::Refused(r) = report.outcome else {
+                panic!("merged ({ws:?}, {member:?}): {:?}", report.applied);
+            };
+            assert_eq!(r.code.to_string(), "cargo.R14", "{ws:?} {member:?} {r:?}");
+        }
+    }
 }
