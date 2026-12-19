@@ -324,9 +324,14 @@ real-tool audit must check every `resolved-unverified` result. Any L3 failure
 on one is a wrong merge: it is reported as `resolved-wrong` (a false merge) and
 not as a softer class. A `resolved-unverified` result that the audit has not
 yet checked stays `resolved-unverified`, counts against `max_unverified`
-(section 5), and is listed as unaudited. If the manifests of the merged tree do
-not merge cleanly in the replay, the audit cannot judge the case; it is listed
-as unaudited and the owner reviews it.
+(section 5), and is listed as unaudited.
+
+**Manifests git cannot merge (owner, 2026-12-19).** If the manifests of the
+merged tree do not merge cleanly in the replay, the audit cannot judge the
+case. It is listed as unaudited and needs no review: the user would face the
+manifest conflict first, and lockmerge's lockfile for the case is still checked
+by L2 against `expected`. On 2026-12-19 there are 31 such cases, all in the
+agent-style corpus and all reachable; the nightly audit (ADR 0038) lists them.
 
 *Preparation.* Cargo rejects a package with no targets, and manifests alone omit
 implicitly discovered targets such as `src/lib.rs` and `src/main.rs`
@@ -422,7 +427,7 @@ Definitions. Over the real corpus of one ecosystem, after skips:
 | Re-resolved report | Counts of `refused-correct`, `resolved-unverified`, and `resolved-wrong` among re-resolved cases. Reported separately; excluded from the headline denominator. |
 | Coverage | `resolved-correct` over all reachable cases (git-clean included), with the `git-clean-wrong` count beside it. |
 | False-merge count | `resolved-wrong` over all N, including git-clean cases. **Must be 0.** |
-| Regression count | `git-clean-correct` cases that lockmerge refused. Target 0. Gated: ratcheted per PR, and at most 5% of `git-clean-correct` cases for v1 (ADR 0017). |
+| Regression count | `git-clean-correct` cases that lockmerge refused. Target 0. Gated per PR by a ratchet (ADR 0017); not a v1 release criterion (ADR 0039). |
 | Error count | `error` cases. **Must be 0.** |
 | Exact rate | Resolved-correct cases whose bytes equal what the package manager writes. Reported. |
 | Refusal breakdown | `refused` by reason code. The largest bucket is the next rule to prove. |
@@ -478,10 +483,14 @@ about 65%.
 **The release check.** `lockmerge-bench check --release v1` additionally
 requires, for the real Cargo corpus, at least 40 reachable conflicts, a
 reachable rate of at least 60% and a 95% Wilson lower bound of at least 50%;
-and for the agent-style corpus, a rate of at least 90%. For each Cargo
-corpus (real and agent-style) it also requires regressions (`git-clean-correct` cases that lockmerge
-refuses) to be at most 5% of `git-clean-correct` cases, compared exactly
-(ADR 0017): installing lockmerge must not make merges worse than plain git. It is run before a v1
+and for the agent-style corpus, a rate of at least 90%. It does not limit
+regressions (`git-clean-correct` cases that lockmerge refuses): v1 does not
+require at most 5% (ADR 0039, amending ADR 0017), because rules alone did not
+reach it on the real corpus
+([05-git-clean-regressions](05-git-clean-regressions.md), #140). The per-PR
+ratchet (condition 5 above) still applies. 5% remains the goal for a later
+release, and #150 measures a fallback to git's own merge as a possible route
+to it. The release check is run before a v1
 tag, not on every PR (early PRs are below target by design). Making it a
 required check once the targets are met is a later choice.
 

@@ -145,7 +145,8 @@ pub fn gate(
 }
 
 /// The checks of `--release v1` (section 5). `cargo` is the real corpus.
-/// A missing corpus is a failure: nothing is assumed.
+/// A missing corpus is a failure: nothing is assumed. Regressions are gated
+/// only by the per-PR ratchet, not here (ADR 0039).
 pub fn release_v1(cargo: Option<&Metrics>, agent: Option<&Metrics>) -> Vec<String> {
     let mut f = Vec::new();
     match cargo {
@@ -170,7 +171,6 @@ pub fn release_v1(cargo: Option<&Metrics>, agent: Option<&Metrics>) -> Vec<Strin
                     m.reachable_lower_bound() * 100.0
                 ));
             }
-            regression_check("cargo", m, &mut f);
         }
     }
     match agent {
@@ -182,20 +182,9 @@ pub fn release_v1(cargo: Option<&Metrics>, agent: Option<&Metrics>) -> Vec<Strin
                     m.s_r, m.c_r
                 ));
             }
-            regression_check("cargo-agent", m, &mut f);
         }
     }
     f
-}
-
-/// ADR 0017: regressions / git-clean-correct <= 5%, compared exactly.
-fn regression_check(corpus: &str, m: &Metrics, f: &mut Vec<String>) {
-    if m.regressions * 20 > m.git_clean_correct {
-        f.push(format!(
-            "release v1: {corpus} has {} regressions against plain git out of {} git-clean-correct cases, more than 5%",
-            m.regressions, m.git_clean_correct
-        ));
-    }
 }
 
 #[cfg(test)]
@@ -286,36 +275,29 @@ mod tests {
     }
 
     #[test]
-    fn release_v1_caps_regressions_at_five_percent_of_git_clean_correct() {
-        let agent = metrics(9, 10);
-        let with = |regressions, git_clean_correct| Metrics {
-            regressions,
-            git_clean_correct,
-            ..metrics(30, 40)
+    fn release_v1_does_not_cap_regressions() {
+        let regressed = |m: Metrics| Metrics {
+            regressions: 68,
+            git_clean_correct: 75,
+            ..m
         };
-        // 3 of 60 is 5%: accepted. 4 of 60 is above: refused.
-        assert!(release_v1(Some(&with(3, 60)), Some(&agent)).is_empty());
-        let f = release_v1(Some(&with(4, 60)), Some(&agent));
+        // ADR 0039: the release check accepts any regression rate.
+        let cargo = regressed(metrics(30, 40));
+        let agent = regressed(metrics(9, 10));
+        assert!(release_v1(Some(&cargo), Some(&agent)).is_empty());
+        // The per-PR ratchet still refuses the same metrics (ADR 0017).
+        let b =
+            parse_baseline(&EMPTY_BASELINE.replace("max_regressions = 0", "max_regressions = 67"))
+                .unwrap();
+        let f = gate("cargo", &cargo, &b, &[]);
         assert_eq!(f.len(), 1, "{f:?}");
         assert!(f[0].contains("regressions"));
-        // The observed state of main: 68 of 75.
-        assert!(!release_v1(Some(&with(68, 75)), Some(&agent)).is_empty());
-        // No git-clean-correct case and no regression: nothing to fail.
-        assert!(release_v1(Some(&with(0, 0)), Some(&agent)).is_empty());
-        // The agent-style corpus has the same limit: 3 of 60 passes, 4 of 60 fails.
-        let agent_with = |regressions, git_clean_correct| Metrics {
-            regressions,
-            git_clean_correct,
-            ..metrics(9, 10)
-        };
-        assert!(release_v1(Some(&with(0, 60)), Some(&agent_with(3, 60))).is_empty());
-        let f = release_v1(Some(&with(0, 60)), Some(&agent_with(4, 60)));
-        assert_eq!(f.len(), 1, "{f:?}");
-        assert!(f[0].contains("cargo-agent") && f[0].contains("regressions"));
-        assert!(release_v1(Some(&with(0, 60)), Some(&agent_with(0, 0))).is_empty());
-        // The failure names the corpus that caused it.
-        let f = release_v1(Some(&with(4, 60)), Some(&agent_with(4, 60)));
-        assert_eq!(f.len(), 2, "{f:?}");
+    }
+
+    #[test]
+    fn release_v1_requires_the_rates_and_both_corpora() {
+        let agent = metrics(9, 10);
+        assert!(release_v1(Some(&metrics(30, 40)), Some(&agent)).is_empty());
         // Too few conflicts, even at 100%.
         assert!(!release_v1(Some(&metrics(10, 10)), Some(&agent)).is_empty());
         // Below 60% exactly: 23 of 40.
