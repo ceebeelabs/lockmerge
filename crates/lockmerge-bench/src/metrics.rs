@@ -3,6 +3,7 @@
 
 use crate::attribution::Attribution;
 use crate::classify::{Class, GitOutcome, Kind};
+use crate::option_b::OptionB;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug)]
@@ -20,6 +21,9 @@ pub struct CaseResult {
     pub waived: bool,
     /// The case is a merge from a pull request's own history (ADR 0021).
     pub pr_branch: bool,
+    /// What option B of #140 would do with a case lockmerge refused. Read
+    /// only by the report: no metric, baseline or gate uses it.
+    pub option_b: Option<OptionB>,
 }
 
 /// The 95% Wilson score lower bound of `successes` out of `n`. Zero when
@@ -199,6 +203,7 @@ mod tests {
             attribution: None,
             waived: false,
             pr_branch: false,
+            option_b: None,
         }
     }
 

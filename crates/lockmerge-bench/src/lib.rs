@@ -11,6 +11,7 @@ pub mod driver;
 pub mod extract;
 pub mod gate;
 pub mod metrics;
+pub mod option_b;
 pub mod oracle;
 pub mod registry;
 pub mod replay;
