@@ -606,6 +606,23 @@ unlisted member, a `[replace]` table, a dependency key not read
 (`registry`, `artifact`, `default_features`, ...) and a path that leaves the
 repository are unread: R14.
 
+**Inherited declarations.** A declaration with `workspace = true` may have only
+the keys `features`, `optional` and `default-features`
+([ADR 0033](../adr/0033-read-an-inherited-default-features.md)). Its features
+are the workspace's plus its own. Its effective default features follow Cargo
+(crate `cargo` 0.91.0, `inner_dependency_inherit_with`, read and not run); an
+unset workspace `default-features` means on:
+
+| Member `default-features` | Workspace `default-features` | Read as |
+| --- | --- | --- |
+| `true` | any | on |
+| `false` | `false` | off |
+| unset | any | the workspace value |
+| `false` | `true` or unset | unread: ignored with a warning, or an error in edition 2024 |
+
+Any other key beside `workspace = true`, the spelling `default_features` in
+either table and a value that is not a boolean are unread: R14.
+
 The root manifest's `[patch.<source>]` tables are read exactly ([ADR 0018](../adr/0018-read-patch-exactly-and-accept-one-sided-path-crate-version-moves.md)):
 each entry has only the keys `version`, `path`, `git`, `branch`, `tag`, `rev`,
 `package`, `registry`, `features`, `default-features` and `optional`, and one

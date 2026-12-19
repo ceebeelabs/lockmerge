@@ -3,8 +3,10 @@
 //!
 //! Only what the rules need is read, and every form this module does not read
 //! exactly is [`Unread`], never skipped: an unknown key in a dependency, a
-//! `[replace]` table, a `[patch]` entry that is not read exactly (ADR 0018), a dependency that inherits from the
-//! workspace with extra keys, a path that leaves the repository. The callers
+//! `[replace]` table, a `[patch]` entry that is not read exactly (ADR 0018), a
+//! dependency that inherits from the workspace with extra keys (ADR 0033 reads
+//! `default-features` where it has one meaning), a path that leaves the
+//! repository. The callers
 //! turn `Unread` into a refusal (R14).
 
 use semver::{Version, VersionReq};
@@ -118,7 +120,8 @@ struct Raw {
     default_features: Option<bool>,
     optional: Option<bool>,
     package: Option<String>,
-    /// Keys other than `workspace`, `features` and `optional`.
+    /// Keys other than `workspace`, `features`, `optional` and
+    /// `default-features`.
     other_keys: bool,
 }
 
@@ -208,7 +211,10 @@ fn raw_decl(item: &Item, key: &str) -> Result<Raw, Unread> {
             // underscore spelling of `default-features` and anything else.
             _ => return unread(format!("{what} is not read")),
         }
-        if !matches!(k, "workspace" | "features" | "optional") {
+        if !matches!(
+            k,
+            "workspace" | "features" | "optional" | "default-features"
+        ) {
             raw.other_keys = true;
         }
     }
@@ -264,13 +270,24 @@ fn resolve(key: &str, raw: &Raw, dir: &str, ws: Option<&Workspace>) -> Result<De
     {
         return unread(format!("dependency {key} has the requirement {req:?}"));
     }
+    // ADR 0033. `base` is the workspace's declaration when inherited, else
+    // `raw` itself.
+    let default_features = match (raw.default_features, base.default_features) {
+        (Some(true), _) => true,
+        (Some(false), Some(true) | None) => {
+            return unread(format!(
+                "dependency {key} turns off default features that the workspace leaves on"
+            ));
+        }
+        (_, value) => value.unwrap_or(true),
+    };
     let optional = raw.optional.unwrap_or(false);
     Ok(Decl {
         package: base.package.clone().unwrap_or_else(|| key.to_string()),
         req: base.version.clone(),
         source,
         features,
-        default_features: base.default_features.unwrap_or(true),
+        default_features,
         optional,
     })
 }
