@@ -189,6 +189,42 @@ impl Git {
         }
     }
 
+    /// The mode of the entry at `path` in the tree of `commit`, `None` when
+    /// the tree has none. It reads trees only, so a missing blob is not read
+    /// as a missing file.
+    fn mode(&self, commit: &str, path: &str) -> Result<Option<String>, Why> {
+        let out = self.stdout(&[
+            "--literal-pathspecs",
+            "ls-tree",
+            "-z",
+            "--full-tree",
+            commit,
+            "--",
+            path,
+        ])?;
+        let mode = out.split(|&b| b == b' ').next().filter(|m| !m.is_empty());
+        Ok(mode.map(|m| String::from_utf8_lossy(m).into_owned()))
+    }
+
+    /// Whether `side` lacks, or changed the type of, a `Cargo.toml` that
+    /// `base` has. Rename detection is off, so a rename counts.
+    fn deletes_manifest(&self, base: &str, side: &str) -> Result<bool, Why> {
+        let out = self.stdout(&[
+            "diff-tree",
+            "-r",
+            "-z",
+            "--no-renames",
+            "--name-only",
+            "--diff-filter=DT",
+            base,
+            side,
+            "--",
+        ])?;
+        Ok(out
+            .split(|&b| b == 0)
+            .any(|p| p == b"Cargo.toml" || p.ends_with(b"/Cargo.toml")))
+    }
+
     /// The first parents of `commit`: all its parents.
     fn parents(&self, commit: &str) -> Result<Vec<String>, Why> {
         let line = self.text(&["rev-list", "--parents", "-n", "1", commit])?;
@@ -390,10 +426,42 @@ impl GitManifests {
         }
     }
 
+    /// ADR 0037: the branch that alone added the manifest at `repo_path`, when
+    /// neither branch deletes a `Cargo.toml` of base.
+    fn try_added(&self, repo_path: &str) -> Result<Option<Role>, Why> {
+        let c = self.commits.as_ref().map_err(Clone::clone)?;
+        let is_manifest = repo_path == "Cargo.toml" || repo_path.ends_with("/Cargo.toml");
+        if !is_repo_path(repo_path) || !is_manifest {
+            return Ok(None);
+        }
+        if self.git.mode(&c.base, repo_path)?.is_some() {
+            return Ok(None);
+        }
+        let (role, mode) = match (
+            self.git.mode(&c.ours, repo_path)?,
+            self.git.mode(&c.theirs, repo_path)?,
+        ) {
+            (Some(mode), None) => (Role::Ours, mode),
+            (None, Some(mode)) => (Role::Theirs, mode),
+            _ => return Ok(None),
+        };
+        // A regular file: not a symlink, a directory or a submodule.
+        if !matches!(mode.as_str(), "100644" | "100755")
+            || self.git.deletes_manifest(&c.base, &c.ours)?
+            || self.git.deletes_manifest(&c.base, &c.theirs)?
+        {
+            return Ok(None);
+        }
+        Ok(Some(role))
+    }
+
     fn try_merged(&self, repo_path: &str) -> Result<ManifestResult, Why> {
         let c = self.commits.as_ref().map_err(Clone::clone)?;
         if !is_repo_path(repo_path) {
             return Err(why(format!("{repo_path:?} is not a repository path")));
+        }
+        if let Some(role) = self.try_added(repo_path)? {
+            return Ok(ManifestResult::Merged(self.side(role, repo_path)?));
         }
         let mut blobs = Vec::new();
         for (side, commit) in [("ours", &c.ours), ("base", &c.base), ("theirs", &c.theirs)] {
@@ -410,6 +478,10 @@ impl Manifests for GitManifests {
     fn merged(&self, repo_path: &str) -> ManifestResult {
         self.try_merged(repo_path)
             .unwrap_or_else(ManifestResult::Unavailable)
+    }
+
+    fn added(&self, repo_path: &str) -> Option<Role> {
+        self.try_added(repo_path).ok().flatten()
     }
 
     fn side(&self, role: Role, repo_path: &str) -> Result<Vec<u8>, Why> {

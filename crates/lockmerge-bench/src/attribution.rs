@@ -73,7 +73,30 @@ impl Manifests for SavedManifests<'_> {
             .ok_or_else(|| Why(format!("`{repo_path}` is not saved on {name}")))
     }
 
+    /// ADR 0037, over the saved manifests, which are all a replay commits.
+    fn added(&self, repo_path: &str) -> Option<Role> {
+        let has = |side: &str| self.saved(side, repo_path).is_some();
+        let role = match (has("base"), has("ours"), has("theirs")) {
+            (false, true, false) => Role::Ours,
+            (false, false, true) => Role::Theirs,
+            _ => return None,
+        };
+        let deleted = self.case.manifests.iter().any(|m| {
+            m.side == "base"
+                && ["ours", "theirs"]
+                    .iter()
+                    .any(|s| self.saved(s, &m.rel).is_none())
+        });
+        (!deleted).then_some(role)
+    }
+
     fn merged(&self, repo_path: &str) -> ManifestResult {
+        if let Some(role) = self.added(repo_path) {
+            return match self.side(role, repo_path) {
+                Ok(bytes) => ManifestResult::Merged(bytes),
+                Err(why) => ManifestResult::Unavailable(why),
+            };
+        }
         let (Some(b), Some(o), Some(t)) = (
             self.saved("base", repo_path),
             self.saved("ours", repo_path),
@@ -270,5 +293,78 @@ mod tests {
         assert!(disagreement(&attr(Some(b"x"), None), &Run::Clean(b"y".to_vec())).is_some());
         assert!(disagreement(&attr(None, Some("toy.R1")), &Run::Clean(b"y".to_vec())).is_some());
         assert!(disagreement(&attr(Some(b"x"), None), &Run::Refused).is_some());
+    }
+}
+
+#[cfg(test)]
+mod added_tests {
+    use super::*;
+    use crate::case::{ManifestFile, Meta};
+    use crate::classify::Kind;
+
+    fn case(manifests: &[(&str, &str)]) -> Case {
+        Case {
+            id: String::new(),
+            ecosystem: String::new(),
+            meta: Meta {
+                repository: String::new(),
+                license: String::new(),
+                merge_commit: String::new(),
+                base_commit: String::new(),
+                parents: Vec::new(),
+                lockfile_path: "Cargo.lock".into(),
+                kind: Kind::Reachable,
+                foreign_count: None,
+                waiver: None,
+                pr_branch: false,
+            },
+            base: Vec::new(),
+            ours: Vec::new(),
+            theirs: Vec::new(),
+            expected: Vec::new(),
+            manifests: manifests
+                .iter()
+                .map(|(side, rel)| ManifestFile {
+                    side: side.to_string(),
+                    rel: rel.to_string(),
+                    bytes: rel.as_bytes().to_vec(),
+                })
+                .collect(),
+            index: Vec::new(),
+            problems: Vec::new(),
+        }
+    }
+
+    /// ADR 0037 over saved manifests, as the driver does over git trees.
+    #[test]
+    fn a_saved_manifest_of_one_branch_is_added_unless_one_is_deleted() {
+        const NEW: &str = "new/Cargo.toml";
+        let kept = [
+            ("base", "Cargo.toml"),
+            ("ours", "Cargo.toml"),
+            ("theirs", "Cargo.toml"),
+            ("theirs", NEW),
+        ];
+        let one = case(&kept);
+        let manifests = SavedManifests { case: &one };
+        assert_eq!(manifests.added(NEW), Some(Role::Theirs));
+        assert_eq!(
+            manifests.merged(NEW),
+            ManifestResult::Merged(NEW.as_bytes().to_vec())
+        );
+
+        let mut both = kept.to_vec();
+        both.push(("ours", NEW));
+        assert_eq!(SavedManifests { case: &case(&both) }.added(NEW), None);
+        let mut deleted = kept.to_vec();
+        deleted.push(("base", "old/Cargo.toml"));
+        deleted.push(("theirs", "old/Cargo.toml"));
+        let deleted = case(&deleted);
+        let manifests = SavedManifests { case: &deleted };
+        assert_eq!(manifests.added(NEW), None);
+        assert!(matches!(
+            manifests.merged(NEW),
+            ManifestResult::Unavailable(_)
+        ));
     }
 }

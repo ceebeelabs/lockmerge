@@ -51,6 +51,14 @@ pub trait Manifests {
     fn side(&self, _role: Role, _repo_path: &str) -> Result<Vec<u8>, Why> {
         Err(Why("side manifests are not provided".to_string()))
     }
+
+    /// The branch (ours or theirs) that added the manifest at `repo_path`:
+    /// base and the other branch lack the file, and neither branch deletes any
+    /// `Cargo.toml` of base, rename detection off (ADR 0037). `merged` then
+    /// gives that branch's file. The default is `None`, the safe direction.
+    fn added(&self, _repo_path: &str) -> Option<Role> {
+        None
+    }
 }
 
 /// Read-only access to the files of Cargo's local registry index cache

@@ -3,6 +3,7 @@
 //! them), the both-sides-bumped groups the envelope proved (M1) and the
 //! removals pending for the prune step (M3).
 
+use crate::added;
 use crate::find::{
     ENTRY_DIFFERS, Found, Side, check_patch, covers_combined, find_with, keeps_declarations,
     read_side,
@@ -164,6 +165,7 @@ impl Shared {
             .get_or_init(|| {
                 let found = find_with(&self.path_ids(), &self.moved_from(), &self.lock_path, cx)?;
                 check_patch(&found, cx)?;
+                added::check(&found, &self.models, cx)?;
                 Ok(found)
             })
             .as_ref()
