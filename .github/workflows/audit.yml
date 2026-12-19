@@ -1,0 +1,29 @@
+name: audit
+
+# The L3 audit (docs/02-oracle.md section 4, ADR 0038): Cargo checks every
+# lockfile lockmerge writes on the benchmark. It needs the network, so it is
+# not a required check.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build
+        run: cargo build --release --workspace
+      - name: Audit
+        run: >-
+          target/release/lockmerge-bench audit --fixtures tests/fixtures
+          --restore --cache "$RUNNER_TEMP/originals" --jobs 4

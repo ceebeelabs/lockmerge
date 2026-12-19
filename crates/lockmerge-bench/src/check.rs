@@ -63,9 +63,9 @@ impl CheckOutcome {
 
 /// The directory holding a `lockmerge` binary: the given path's directory, or
 /// the one this executable sits in.
-fn driver_dir(opts: &CheckOpts) -> Result<PathBuf, String> {
+pub(crate) fn driver_dir(driver_bin: Option<&PathBuf>) -> Result<PathBuf, String> {
     let exe_name = format!("lockmerge{}", std::env::consts::EXE_SUFFIX);
-    let bin = match &opts.driver_bin {
+    let bin = match driver_bin {
         Some(p) => p.clone(),
         None => std::env::current_exe()
             .map_err(|e| e.to_string())?
@@ -235,7 +235,9 @@ pub fn check(opts: &CheckOpts, formats: &[&dyn Format]) -> CheckOutcome {
                     ),
                 ));
             }
-            let driver_dir = driver.get_or_insert_with(|| driver_dir(opts)).clone();
+            let driver_dir = driver
+                .get_or_insert_with(|| driver_dir(opts.driver_bin.as_ref()))
+                .clone();
             let result = match driver_dir {
                 Err(e) => {
                     if !failures.contains(&e) {
@@ -372,7 +374,7 @@ mod tests {
         let mut opts = CheckOpts::new(PathBuf::from("unused"));
         opts.driver_bin = Some(bin);
         // Rejected up front, whatever PATH holds: no fallback is possible.
-        let err = driver_dir(&opts).unwrap_err();
+        let err = driver_dir(opts.driver_bin.as_ref()).unwrap_err();
         assert!(err.contains("not an executable file"), "{err}");
         // Mode 0645: execute bits exist, but not for the owner, who is the
         // current user. Another user's bits do not make it runnable.
@@ -387,12 +389,12 @@ mod tests {
                 .stdout
                 == b"0\n";
             if !root {
-                assert!(driver_dir(&opts).is_err());
+                assert!(driver_dir(opts.driver_bin.as_ref()).is_err());
             }
         }
         // The same file made executable is accepted.
         make_exe(&opts.driver_bin.clone().unwrap());
-        assert!(driver_dir(&opts).is_ok());
+        assert!(driver_dir(opts.driver_bin.as_ref()).is_ok());
     }
 
     #[test]
@@ -411,7 +413,7 @@ mod tests {
         assert!(rel.is_relative());
         let mut opts = CheckOpts::new(PathBuf::from("unused"));
         opts.driver_bin = Some(rel);
-        let dir = driver_dir(&opts).unwrap();
+        let dir = driver_dir(opts.driver_bin.as_ref()).unwrap();
         assert!(dir.is_absolute());
         assert_eq!(dir, std::fs::canonicalize(tmp.path()).unwrap());
     }
@@ -428,7 +430,7 @@ mod tests {
         symlink(&target, here.path().join("lockmerge")).unwrap();
         let mut opts = CheckOpts::new(PathBuf::from("unused"));
         opts.driver_bin = Some(here.path().join("lockmerge"));
-        let dir = driver_dir(&opts).unwrap();
+        let dir = driver_dir(opts.driver_bin.as_ref()).unwrap();
         assert_eq!(dir, std::fs::canonicalize(here.path()).unwrap());
     }
 }
