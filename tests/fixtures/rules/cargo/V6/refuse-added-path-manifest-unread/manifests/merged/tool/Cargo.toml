@@ -1,0 +1,9 @@
+[package]
+name = "tool"
+version = "0.1.1"
+edition = "2021"
+links = "native-tool"
+
+[dependencies]
+
+[replace]

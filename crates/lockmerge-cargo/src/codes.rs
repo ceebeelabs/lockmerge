@@ -39,9 +39,9 @@ pub const R12: ReasonCode = code("R12");
 /// A rule needs the manifests and they are not available, not identifiable or
 /// not read exactly.
 pub const R14: ReasonCode = code("R14");
-/// Different registry or git ids added by each side, and the native-links
-/// proof (V6) does not hold: a git or path package among them, no matching
-/// index entry, or a `links` value two packages share.
+/// Different ids added by each side, and the native-links proof (V6) does not
+/// hold: a git package among them, no matching index entry, a path package
+/// whose merged manifest is not read, or a `links` value two packages share.
 pub const R15: ReasonCode = code("R15");
 /// An input is not in the exact form Cargo writes (the round-trip rule).
 pub const CANON: ReasonCode = code("CANON");
@@ -160,7 +160,7 @@ pub static RULES: &[RuleDef] = &[
     },
     RuleDef {
         id: V6,
-        summary: "When each branch added different registry crates, every registry crate of the merged set has a matching registry index cache entry and no two packages share a `links` value.",
+        summary: "When each branch added different packages, every registry crate of the merged set has a matching registry index cache entry, every path package a merged manifest that is read, and no two packages share a `links` value.",
         notice: None,
         adr: "0008#15",
     },

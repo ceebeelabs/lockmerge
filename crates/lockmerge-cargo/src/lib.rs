@@ -28,8 +28,9 @@
 //! - The native-links proof (V6, refused as R15) reads Cargo's registry index
 //!   cache through [`lockmerge_core::IndexCache`] ([`index`], pinned in
 //!   `docs/formats/cargo-registry-index.md`) when each side added different
-//!   registry crates. A git or path package among the added ones, an absent
-//!   cache or an entry not read exactly is refused with R15.
+//!   packages, and the `links` of path packages from their merged manifests
+//!   (ADR 0034). A git package among the added ones, an absent cache, an entry
+//!   or manifest not read exactly, or a repeated value is refused with R15.
 //! - Rule F reads the same cache when a one-sided or M1 bump of a registry
 //!   crate drops a dependency, and accepts it only if the entry of the new or
 //!   higher version lists it at most as a development dependency (ADRs 0024
