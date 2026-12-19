@@ -736,10 +736,15 @@ fn option_b_counts_a_wrong_merge_that_no_check_sees() {
     // Git merges both changes; the project committed only ours.
     let out = option_b_report(&[base, ours.clone(), theirs, ours]);
     assert!(out.contains("git-clean-wrong 1"), "{out}");
-    // The saved manifest has no version or dependencies, so R5 sees edges
-    // nothing declares; L0 and L1 see nothing.
+    // L0, L1, parse and R6 see nothing. Only the base manifest is saved, so
+    // R5 cannot run, and a check that cannot run never vetoes.
+    assert!(out.contains("not run: R5"), "{out}");
     assert!(
         out.contains("veto L0, L1                  regressions 0, false merges 1"),
+        "{out}"
+    );
+    assert!(
+        out.contains("veto L0, L1, parse, R5, R6   regressions 0, false merges 1"),
         "{out}"
     );
 }
