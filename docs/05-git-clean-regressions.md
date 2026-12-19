@@ -215,3 +215,22 @@ From the diagnosis section, with package sources shortened. R15 names the first 
 - R14: async-io, atty, cc, darling, darling_core, darling_macro, enumset, enumset_derive, erased-serde, hashbrown, hermit-abi, indexmap, instant, libc, mio, object, once_cell, openssl-sys, pin-project-lite, polling, rand, rand_chacha, rand_core, rand_hc, redox_syscall, rustc-demangle, structopt, structopt-derive, syn, thiserror, thiserror-impl, time, unicode-segmentation, vcpkg, wast, wat, log 0.4.14, zellij-tile, zellij-tile-utils (the text merge of Cargo.toml conflicts: a conflict hunk changes lines of the base; only insertions are read)
 - R15: zellij 0.16.0 (not a registry package, so its `links` cannot be read from the index)
 - R5: zellij 0.15.0, zellij-client 0.15.0, zellij-server 0.15.0, zellij-utils 0.15.0 (a path package cannot be dropped)
+
+## Option B measured (issue #150)
+
+Option B of #140: the driver accepts git's clean text merge of `Cargo.lock` when lockmerge refuses. `lockmerge-bench check` now reports it for both corpora (diagnosis only). `lockmerge check` does not exist yet, so the report models its R5 and R6 refusals (`crates/lockmerge-bench/src/option_b.rs`).
+
+**Real corpus.** lockmerge refuses 24 cases where `git merge` is clean: 22 git-clean-correct and 2 git-clean-wrong. The agent corpus has none.
+
+| Policy | Regressions of 32 | False merges |
+| --- | --- | --- |
+| Refuse (today) | 22 | 0 |
+| B, no veto | 0 | 2 |
+| B, veto by L0 and L1 | 0 | 0 |
+| B, veto by L0, L1, parse, R5 and R6 | 0 | 0 |
+
+**The two wrong cases** (rust-lang-rust-analyzer 2e2e3ebec912 and 3099a7f4d6c4) are byte for byte `expected`. They count as wrong only because the oracle does not verify how Cargo writes one version of a crate from two sources (`la-arena`), so L0 fails; lockmerge's parser refuses the same form (`CANON`). `cargo metadata --locked` accepts both on stubbed trees. So the corpus holds no case where git's result is actually wrong, and **it says nothing about whether the checks or the L3 audit would catch one**. With 0 differing results in 24, the 95% upper bound on that rate is still about 12% (rule of three). These merges also come from history where a clean git result was likely committed as it was, which favors git.
+
+**L3.** The checks miss no wrong case here, so there is none to reason about. As a cross-check, Cargo 1.96.0 was run once by hand on stubbed trees of the 24 git results: it accepts 8 and rejects none. The other 16 were not judged (git dependencies on a host the run could not reach, manifests that do not merge, or a run stopped early). `lockmerge-bench audit` itself only audits lockfiles lockmerge writes, so under B it would cover these once the driver writes them; a stubbed tree cannot judge every one.
+
+**Before implementing B.** R5 did not run on 9 of the 24 results (manifests that conflict or are not saved, or a file that does not parse), so a veto built on it has gaps. `git merge-file`, which a driver would run, is clean on one case where `git merge` conflicts (rust-lang-rustfmt b596c93cc022): a driver must not assume the two agree.

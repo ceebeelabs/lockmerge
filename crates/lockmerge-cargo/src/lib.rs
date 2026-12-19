@@ -66,6 +66,9 @@ pub mod write;
 
 pub use codes::{CARGO, CODES, RULES};
 pub use model::{Id, Lock, Package};
+/// The version requirement test of the manifest rules, for the benchmark's
+/// diagnosis.
+pub use shared::admits;
 
 use lockmerge_core::{
     CodeDef, Conflict, Context, Diagnosis, Draft, EnvelopeDiagnosis, Error, Findings, Format,

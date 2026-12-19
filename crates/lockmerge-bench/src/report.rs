@@ -5,6 +5,7 @@ use crate::attribution::Diagnosed;
 use crate::check::{CheckOutcome, EcoReport};
 use crate::classify::{Class, GitOutcome};
 use crate::metrics::CaseResult;
+use crate::option_b;
 use lockmerge_core::Format;
 use lockmerge_core::engine::{CORE_CODES, CORE_RULES, WHOLE_SET};
 use std::collections::BTreeMap;
@@ -209,6 +210,7 @@ fn eco_section(out: &mut String, e: &EcoReport, formats: &[&dyn Format]) {
     }
 
     diagnosis_section(out, e);
+    option_b::section(out, e);
 
     let notable: Vec<_> = e
         .results
@@ -403,6 +405,7 @@ mod tests {
             }),
             waived: false,
             pr_branch: false,
+            option_b: None,
         };
         let results = vec![
             result("a", "toy.R14", "x [detail: no manifest]"),
@@ -459,6 +462,7 @@ mod tests {
             }),
             waived: false,
             pr_branch: false,
+            option_b: None,
         }
     }
 

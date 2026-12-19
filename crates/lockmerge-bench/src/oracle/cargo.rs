@@ -440,6 +440,69 @@ pub fn registry_packages(bytes: &[u8]) -> Result<BTreeSet<(String, String)>, Str
         .collect())
 }
 
+/// What `got` has wrong compared with `want`, one line per fault: packages
+/// missing, extra or listed twice, changed checksums, and edges missing, extra
+/// or pointing at no one package. Empty if the two differ in nothing that
+/// [`Oracle::normalize`] keeps, apart from `[[patch.unused]]` and
+/// `[metadata]`, which are reported as one line.
+pub fn differences(got: &[u8], want: &[u8]) -> Result<Vec<String>, String> {
+    let (got, want) = (parse(got)?, parse(want)?);
+    let mut out = Vec::new();
+    if got.version != want.version {
+        out.push(format!(
+            "lockfile version {:?}, expected {:?}",
+            got.version, want.version
+        ));
+    }
+    let index = |lock: &Lock, out: &mut Vec<String>, side: &str| {
+        let mut map: BTreeMap<String, (Pkg, BTreeSet<String>)> = BTreeMap::new();
+        for p in &lock.packages {
+            let deps = p
+                .dependencies
+                .iter()
+                .map(|d| match resolve(d, &lock.packages) {
+                    Ok(i) => lock.packages[i].id(),
+                    Err(why) => {
+                        out.push(format!("in {side}, {}: {why}", p.id()));
+                        format!("`{d}`")
+                    }
+                })
+                .collect();
+            if map.insert(p.id(), (p.clone(), deps)).is_some() {
+                out.push(format!("in {side}, duplicate package {}", p.id()));
+            }
+        }
+        map
+    };
+    let g = index(&got, &mut out, "the result");
+    let w = index(&want, &mut out, "expected");
+    for id in w.keys().filter(|id| !g.contains_key(*id)) {
+        out.push(format!("missing package {id}"));
+    }
+    for (id, (p, deps)) in &g {
+        let Some((q, wanted)) = w.get(id) else {
+            out.push(format!("extra package {id}"));
+            continue;
+        };
+        if p.checksum != q.checksum {
+            out.push(format!("different checksum for {id}"));
+        }
+        if p.replace != q.replace {
+            out.push(format!("different replace for {id}"));
+        }
+        for d in wanted.difference(deps) {
+            out.push(format!("missing edge {id} -> {d}"));
+        }
+        for d in deps.difference(wanted) {
+            out.push(format!("extra edge {id} -> {d}"));
+        }
+    }
+    if got.patch_unused != want.patch_unused || got.metadata != want.metadata {
+        out.push("different [[patch.unused]] or [metadata]".into());
+    }
+    Ok(out)
+}
+
 impl Oracle for CargoOracle {
     fn ids(&self, bytes: &[u8]) -> Result<BTreeSet<String>, String> {
         Ok(parse(bytes)?.packages.iter().map(Pkg::id).collect())

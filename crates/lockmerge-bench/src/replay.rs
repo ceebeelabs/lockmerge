@@ -27,6 +27,8 @@ pub struct ReplayOpts {
 
 pub struct Replayed {
     pub git: GitRun,
+    /// Plain git with the sides swapped, run when `git` is clean.
+    pub git_swapped: Option<GitRun>,
     pub lm: Run,
     pub lm_swapped: Run,
     pub millis: u128,
@@ -270,7 +272,12 @@ pub fn replay(case: &Case, opts: &ReplayOpts) -> Result<Replayed, String> {
     let home = case_cargo_home(case)?;
     let home = home.path();
 
-    let plain = match merge(
+    let as_git = |m: Merged| match m {
+        Merged::Conflict => GitRun::Conflict,
+        Merged::Clean(b) => GitRun::Clean(b),
+        Merged::Error(e) => GitRun::Error(e),
+    };
+    let plain = as_git(merge(
         dir,
         case,
         opts,
@@ -278,11 +285,19 @@ pub fn replay(case: &Case, opts: &ReplayOpts) -> Result<Replayed, String> {
         ("theirs", &theirs),
         false,
         home,
-    ) {
-        Merged::Conflict => GitRun::Conflict,
-        Merged::Clean(b) => GitRun::Clean(b),
-        Merged::Error(e) => GitRun::Error(e),
-    };
+    ));
+    // Before the driver is configured, so no `lockmerge` on PATH can run.
+    let git_swapped = matches!(plain, GitRun::Clean(_)).then(|| {
+        as_git(merge(
+            dir,
+            case,
+            opts,
+            ("theirs", &theirs),
+            ("ours", &ours),
+            false,
+            home,
+        ))
+    });
 
     configure_driver(dir, case)?;
     let as_run = |m: Merged| match m {
@@ -315,6 +330,7 @@ pub fn replay(case: &Case, opts: &ReplayOpts) -> Result<Replayed, String> {
     ));
     Ok(Replayed {
         git: plain,
+        git_swapped,
         lm,
         lm_swapped,
         millis: started.elapsed().as_millis(),
