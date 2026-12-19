@@ -1,6 +1,6 @@
 # 0036. Read `[patch]` and repeated declarations in M2 (amends ADR 0008 decision 5 and ADR 0018)
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
 
 ## Context
