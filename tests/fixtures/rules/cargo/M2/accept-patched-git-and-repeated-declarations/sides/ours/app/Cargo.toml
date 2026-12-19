@@ -1,0 +1,12 @@
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+reedline = { workspace = true }
+utils = { workspace = true }
+itoa = "1"
+
+[dev-dependencies]
+utils = { path = "../utils" }

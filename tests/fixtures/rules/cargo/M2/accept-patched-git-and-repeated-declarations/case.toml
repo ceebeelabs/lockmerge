@@ -1,0 +1,4 @@
+source = "Hand-built reduction of nushell/nushell 77fc10a6825b: app stands for nu-command and utils for nu-utils; the reedline source line, its [patch.crates-io] entry and the declarations of nu-utils are that case's, with reedline's and utils' own dependencies left out and synthetic registry checksums. app takes reedline from the registry, patched to git, and declares utils with a version in [dependencies] and without one in [dev-dependencies]. Ours adds itoa to app and theirs adds serde to app; c already uses both."
+path = "Cargo.lock"
+outcome = "merged"
+applied = ["cargo.E1", "cargo.M2", "core.B1", "core.B1", "core.B1", "core.B1", "core.B1", "cargo.V2", "cargo.V3", "cargo.V4", "cargo.V5"]

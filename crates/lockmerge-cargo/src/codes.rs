@@ -86,7 +86,7 @@ pub static RULES: &[RuleDef] = &[
     },
     RuleDef {
         id: M2,
-        summary: "Both branches changed a path package's dependencies: combine them when the merged manifest declares exactly the merged set and every version satisfies its requirement.",
+        summary: "Both branches changed a path package's dependencies: combine them when the merged manifest declares exactly the merged set and every version satisfies every requirement on it.",
         notice: None,
         adr: "0008#5",
     },

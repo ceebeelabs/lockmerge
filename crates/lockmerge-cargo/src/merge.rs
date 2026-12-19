@@ -4,10 +4,10 @@
 
 use crate::codes::{self, M1, M2, M3, M5};
 use crate::find::Found;
-use crate::manifest::{Decl, Kind, Source, dir_of};
+use crate::manifest::{Decl, Kind, Manifest, PatchEntry, Source, dir_of};
 use crate::model::{Id, Package};
 use crate::shared::{Shared, admits, names, targets};
-use crate::sources::CRATES_IO;
+use crate::sources::{CRATES_IO, names_source};
 use lockmerge_core::{Conflict, Context, Draft, Refusal, Removal, Role, Verdict};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -151,64 +151,86 @@ fn m2(
     if manifest.workspace.is_some() && manifest.name.is_none() {
         return Err("the package is a virtual workspace".into());
     }
-    // b and c: the declared crate names are the names of the edges.
-    let mut declared: BTreeMap<&str, &Decl> = BTreeMap::new();
+    // b and c: the declared crate names are the names of the edges. Several
+    // declarations of one package must have one source (ADR 0036).
+    let mut declared: BTreeMap<&str, Vec<&Decl>> = BTreeMap::new();
     for d in manifest.deps.values() {
-        match declared.get(d.package.as_str()) {
-            None => {
-                declared.insert(d.package.as_str(), d);
-            }
-            Some(first) if first.req == d.req && first.source == d.source => {}
-            Some(_) => {
-                return Err(format!(
-                    "{} is declared with different requirements",
-                    d.package
-                ));
-            }
+        let same = declared.entry(d.package.as_str()).or_default();
+        if same.first().is_some_and(|first| first.source != d.source) {
+            return Err(format!("{} is declared with different sources", d.package));
         }
+        same.push(d);
     }
     if declared.keys().copied().collect::<BTreeSet<_>>() != edge_names {
         return Err("the manifest's dependencies are not the merged edges' names".into());
     }
-    // d: every edge matches its declaration.
+    // d: every edge matches every declaration of its name.
     for t in &edges {
-        let d = declared[t.name.as_str()];
-        match (&t.source, &d.source) {
-            (None, Source::Path(dir)) => {
-                let Some((path, _)) = found.packages.get(t) else {
-                    return Err(format!("no manifest for {t}"));
-                };
-                if dir_of(path) != dir {
-                    return Err(format!("{t} is not at the declared path {dir}"));
+        for &d in &declared[t.name.as_str()] {
+            // Whether the edge to `t` is the same in all inputs.
+            let same_edge = || {
+                [base, ours, theirs]
+                    .iter()
+                    .all(|p| targets(&p.edges, &t.name) == BTreeSet::from([t]))
+            };
+            match (&t.source, &d.source) {
+                (None, Source::Path(dir)) => {
+                    let Some((path, _)) = found.packages.get(t) else {
+                        return Err(format!("no manifest for {t}"));
+                    };
+                    if dir_of(path) != dir {
+                        return Err(format!("{t} is not at the declared path {dir}"));
+                    }
+                    if let Some(req) = &d.req
+                        && !admits(req, &t.version)
+                    {
+                        return Err(format!("{t} does not satisfy {req}"));
+                    }
                 }
-                if let Some(req) = &d.req
-                    && !admits(req, &t.version)
-                {
-                    return Err(format!("{t} does not satisfy {req}"));
+                (Some(src), Source::Git { .. }) if src.starts_with("git+") => {
+                    if let Some(req) = &d.req
+                        && !admits(req, &t.version)
+                    {
+                        return Err(format!("{t} does not satisfy {req}"));
+                    }
+                    if !same_edge() {
+                        return Err(format!(
+                            "the git dependency {} is not the same in all inputs",
+                            t.name
+                        ));
+                    }
                 }
-            }
-            (Some(src), Source::Git { .. }) if src.starts_with("git+") => {
-                if let Some(req) = &d.req
-                    && !admits(req, &t.version)
-                {
-                    return Err(format!("{t} does not satisfy {req}"));
+                (Some(src), Source::Registry) if CRATES_IO.contains(&src.as_str()) => {
+                    match &d.req {
+                        Some(req) if admits(req, &t.version) => {}
+                        _ => return Err(format!("{t} does not satisfy the declared requirement")),
+                    }
                 }
-                let same = |p: &Package| targets(&p.edges, &t.name) == BTreeSet::from([t]);
-                if !(same(base) && same(ours) && same(theirs)) {
+                // ADR 0036: `[patch.crates-io]` redirects the declaration to
+                // this git package. `found` proved the three `[patch]` tables
+                // of the merged manifest, ours and theirs equal.
+                (Some(src), Source::Registry) if patched_to(&found.root, &t.name, src) => {
+                    match &d.req {
+                        Some(req) if admits(req, &t.version) => {}
+                        _ => return Err(format!("{t} does not satisfy the declared requirement")),
+                    }
+                    let entry = |r: Role| sh.model(r).packages.get(t);
+                    if !(same_edge()
+                        && entry(Role::Base).is_some()
+                        && entry(Role::Base) == entry(Role::Ours)
+                        && entry(Role::Base) == entry(Role::Theirs))
+                    {
+                        return Err(format!(
+                            "the patched dependency {} is not the same in all inputs",
+                            t.name
+                        ));
+                    }
+                }
+                _ => {
                     return Err(format!(
-                        "the git dependency {} is not the same in all inputs",
-                        t.name
+                        "{t} is not the kind of dependency the manifest declares"
                     ));
                 }
-            }
-            (Some(src), Source::Registry) if CRATES_IO.contains(&src.as_str()) => match &d.req {
-                Some(req) if admits(req, &t.version) => {}
-                _ => return Err(format!("{t} does not satisfy the declared requirement")),
-            },
-            _ => {
-                return Err(format!(
-                    "{t} is not the kind of dependency the manifest declares"
-                ));
             }
         }
     }
@@ -226,6 +248,46 @@ fn m2(
         checksum: ours.checksum.clone(),
         edges,
     })
+}
+
+/// Whether the root manifest's `[patch.crates-io]` has exactly one entry for
+/// the crate `name`, and it names the git URL and reference of the locked
+/// source `locked` (ADR 0036). An entry with any key besides `git`, `branch`,
+/// `tag`, `rev` and `package` is not proven.
+fn patched_to(root: &Manifest, name: &str, locked: &str) -> bool {
+    let text = |e: &PatchEntry, k: &str| {
+        e.get(k)
+            .and_then(|v| v.strip_prefix("s:"))
+            .map(str::to_string)
+    };
+    let mut entries = root
+        .patch
+        .get("crates-io")
+        .into_iter()
+        .flatten()
+        .filter(|(key, e)| text(e, "package").as_ref().unwrap_or(key) == name);
+    let (Some((_, entry)), None) = (entries.next(), entries.next()) else {
+        return false;
+    };
+    let references: Vec<String> = ["branch", "tag", "rev"]
+        .into_iter()
+        .filter_map(|k| text(entry, k).map(|v| format!("{k}={v}")))
+        .collect();
+    let known = entry
+        .keys()
+        .all(|k| ["git", "branch", "tag", "rev", "package"].contains(&k.as_str()));
+    let Some(url) = text(entry, "git") else {
+        return false;
+    };
+    known
+        && references.len() <= 1
+        && names_source(
+            &Source::Git {
+                url,
+                reference: references.into_iter().next(),
+            },
+            locked,
+        )
 }
 
 /// `id`, if it is on a cycle in the graph of ours' and theirs' edges, with
