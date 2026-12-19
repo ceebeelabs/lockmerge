@@ -1,6 +1,6 @@
 # 0037. Accept a new workspace crate that cannot interact (amends ADR 0010 decision 4 and ADR 0016 decision 3)
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
 
 ## Context
