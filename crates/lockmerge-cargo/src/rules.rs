@@ -219,13 +219,13 @@ pub(crate) fn join<T: std::fmt::Display>(items: impl IntoIterator<Item = T>) -> 
 
 /// R15's trigger: ours added an id that theirs lacks and base lacks, and
 /// theirs added a different one. Two crates that were never resolved together
-/// may declare the same native `links` library. A git or path package among
-/// them refuses here: `links` of a git source cannot be read, and a path
-/// package that a side added is not covered by the proof. Registry crates
-/// only set `links_proof`, and `validate` proves their `links` over the merged
-/// set (V6). Ids both sides added are not affected, and neither is the lower
-/// version of a crate both sides bumped (M1) or added (M5), which the merge
-/// drops and so never puts beside anything.
+/// may declare the same native `links` library. A git package among them
+/// refuses here: `links` of a git source cannot be read. Otherwise this reads
+/// the index entries of the added registry ids, passes over the added path ids
+/// (ADR 0034) and sets `links_proof`: `validate` proves the `links` of the
+/// merged set (V6). Ids both sides added are not affected, and neither is the
+/// lower version of a crate both sides bumped (M1) or added (M5), which the
+/// merge drops and so never puts beside anything.
 fn different_additions(models: &[&Lock; 3], sh: &Shared, cx: &Context<'_>) -> Result<(), Refusal> {
     let mut dropped: Vec<Id> = sh.groups.borrow().iter().map(|g| g.low.clone()).collect();
     dropped.extend(sh.kept.borrow().iter().map(|k| k.low.clone()));
@@ -247,7 +247,11 @@ fn different_additions(models: &[&Lock; 3], sh: &Shared, cx: &Context<'_>) -> Re
     }
     let show = |ids: &[Id]| join(ids);
     let mut facts = vec![("ours", show(&ours)), ("theirs", show(&theirs))];
-    if let Some(id) = ours.iter().chain(&theirs).find(|id| !id.is_registry()) {
+    if let Some(id) = ours
+        .iter()
+        .chain(&theirs)
+        .find(|id| !id.is_registry() && !id.is_path())
+    {
         facts.push((
             "detail",
             format!("{id} is not a registry package, so its `links` cannot be read from the index"),
@@ -261,9 +265,9 @@ fn different_additions(models: &[&Lock; 3], sh: &Shared, cx: &Context<'_>) -> Re
             facts,
         ));
     }
-    // The entries of the added ids come first, as decision 15 says, so that a
-    // missing cache refuses before the later steps. The full proof over the
-    // merged set is V6.
+    // The entries of the added registry ids come first, as decision 15 says,
+    // so that a missing cache refuses before the later steps. The full proof
+    // over the merged set is V6.
     let fail = |id: &Id, why: String| {
         Refusal::new(
             codes::R15,
@@ -283,6 +287,7 @@ fn different_additions(models: &[&Lock; 3], sh: &Shared, cx: &Context<'_>) -> Re
         .iter()
         .map(|i| (i, 1))
         .chain(theirs.iter().map(|i| (i, 2)))
+        .filter(|(i, _)| i.is_registry())
     {
         let sum = models[side].packages[id].checksum.as_deref();
         registry_links(id, sum, cache).map_err(|why| fail(id, why))?;
@@ -544,7 +549,7 @@ pub fn validate(draft: &Draft<Id, Package>, sh: &Shared, cx: &Context<'_>) -> Fi
     }
 
     // V6: the native links of the merged set, when each side added different
-    // registry crates.
+    // packages.
     if sh.links_proof.get() {
         match native_links(&items, sh, cx) {
             Ok(facts) => f.proofs.push(cx.proof(V6, facts)),

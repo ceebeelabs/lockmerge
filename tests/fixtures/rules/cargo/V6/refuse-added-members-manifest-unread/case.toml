@@ -1,0 +1,4 @@
+source = "Hand-built reduction: a workspace of members app and tool (links = native-tool) to which ours adds the member extra and theirs the member other; names are synthetic. No registry crate is involved, so there is no index entry. The merged manifest of extra has a [replace] table."
+path = "Cargo.lock"
+outcome = "refused"
+code = "cargo.R15"

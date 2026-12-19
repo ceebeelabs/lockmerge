@@ -1,0 +1,4 @@
+source = "Hand-built reduction of the shape of rust-lang/cargo merge 80faef77cb268a9c174d970403718dfaefcfbb1b (one branch moves a path package to another version while the other adds registry crates); a workspace of members app and tool with synthetic crate names and checksums, and an index cache written by hand in the layout of docs/formats/cargo-registry-index.md. The merged manifest of tool is not available."
+path = "Cargo.lock"
+outcome = "refused"
+code = "cargo.R14"

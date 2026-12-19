@@ -1,0 +1,4 @@
+source = "Hand-built reduction: a workspace of members app and tool (links = native-tool) to which ours adds the member extra and theirs the member other; names are synthetic. No registry crate is involved, so there is no index entry. Their links differ."
+path = "Cargo.lock"
+outcome = "merged"
+applied = ["cargo.E1", "core.B1", "core.B3", "core.B3", "core.B1", "cargo.V2", "cargo.V3", "cargo.V4", "cargo.V6", "cargo.V5"]
