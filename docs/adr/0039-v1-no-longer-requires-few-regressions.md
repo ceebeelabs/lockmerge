@@ -1,6 +1,6 @@
 # 0039. v1 no longer requires few regressions against plain git (amends ADR 0017)
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
 
 ## Context
