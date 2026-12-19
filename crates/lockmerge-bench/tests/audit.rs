@@ -338,3 +338,72 @@ fn an_unavailable_original_falls_back_to_stubs_and_says_so() {
     assert!(report.cases[0].note.is_some());
     assert!(!report.cases[0].stubs.is_empty());
 }
+
+fn script(path: &Path, body: &str) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, format!("#!/bin/sh\n{body}")).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// A stand-in for rustup, which picks a toolchain by the directory it runs in
+/// unless `RUSTUP_TOOLCHAIN` names one.
+const PICK: &str =
+    "t=${RUSTUP_TOOLCHAIN:-}\n[ -n \"$t\" ] || { [ -f pin ] && t=pinned || t=default; }\n";
+
+/// Runs the binary in `repo`, which pins a toolchain. Its Cargo reports the
+/// toolchain it was given, and rejects every tree under any but the pinned one.
+fn audit_binary(cargo_bin: Option<&str>) -> std::process::Output {
+    let root = TempDir::new("fixtures").unwrap();
+    let case = merge(&["bb", "cc"]);
+    write_case(
+        root.path(),
+        &case,
+        "https://example.invalid/r",
+        ["", "", ""],
+    );
+    let (_d, driver) = driver(&case.written);
+    let repo = TempDir::new("repo").unwrap();
+    fs::write(repo.path().join("pin"), "").unwrap();
+    let cargo = format!(
+        "{PICK}[ \"$1\" = --version ] && {{ echo \"cargo $t\"; exit 0; }}\n\
+         [ \"$t\" = pinned ] || {{ echo 'failed to parse lock file' >&2; exit 101; }}\n"
+    );
+    script(&repo.path().join("tools/cargo"), &cargo);
+    script(
+        &repo.path().join("tools/rustup"),
+        &format!("{PICK}echo \"$t (overridden by a file)\"\n"),
+    );
+    let mut path = vec![repo.path().join("tools")];
+    path.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
+    let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_lockmerge-bench"));
+    cmd.current_dir(repo.path())
+        .env("PATH", std::env::join_paths(path).unwrap())
+        .env_remove("RUSTUP_TOOLCHAIN")
+        .arg("audit")
+        .arg("--fixtures")
+        .arg(root.path())
+        .arg("--driver-bin")
+        .arg(&driver);
+    if let Some(c) = cargo_bin {
+        cmd.args(["--cargo-bin", c]);
+    }
+    cmd.output().unwrap()
+}
+
+fn assert_accepted_by_the_pinned_cargo(out: std::process::Output) {
+    let report = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{report}");
+    assert!(report.starts_with("L3 audit (cargo pinned)"), "{report}");
+    assert!(report.contains("accepted: 1\n"), "{report}");
+}
+
+#[test]
+fn the_trees_are_checked_by_the_toolchain_the_report_names() {
+    assert_accepted_by_the_pinned_cargo(audit_binary(None));
+}
+
+#[test]
+fn a_relative_cargo_path_is_read_from_the_invocation_directory() {
+    assert_accepted_by_the_pinned_cargo(audit_binary(Some("./tools/cargo")));
+    assert_accepted_by_the_pinned_cargo(audit_binary(Some("tools/cargo")));
+}

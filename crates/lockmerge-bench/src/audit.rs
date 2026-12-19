@@ -37,6 +37,9 @@ pub struct CargoRun {
     pub cargo: PathBuf,
     /// `None` keeps the caller's `CARGO_HOME`.
     pub cargo_home: Option<PathBuf>,
+    /// The rustup toolchain. `None` leaves the choice to the directory Cargo
+    /// runs in.
+    pub toolchain: Option<String>,
 }
 
 impl Default for CargoRun {
@@ -44,7 +47,47 @@ impl Default for CargoRun {
         CargoRun {
             cargo: "cargo".into(),
             cargo_home: None,
+            toolchain: None,
         }
+    }
+}
+
+impl CargoRun {
+    /// Fixes what depends on the current directory, for runs in other ones: a
+    /// relative path to Cargo, and the toolchain rustup selects here (the
+    /// trees have no toolchain file). A bare name is still looked up in PATH,
+    /// and without rustup there is no toolchain to select.
+    fn pinned(&self) -> Result<CargoRun, String> {
+        let mut how = self.clone();
+        if how.cargo.components().count() > 1 {
+            how.cargo = std::path::absolute(&how.cargo)
+                .map_err(|e| format!("{}: {e}", how.cargo.display()))?;
+        }
+        if how.toolchain.is_none() {
+            let mut cmd = Command::new("rustup");
+            cmd.args(["show", "active-toolchain"]);
+            // The line is the toolchain, then ` (why it is active)`.
+            how.toolchain = run(cmd, CARGO_TIMEOUT)
+                .ok()
+                .filter(|r| r.ok())
+                .and_then(|r| {
+                    let out = String::from_utf8_lossy(&r.stdout);
+                    let name = out.lines().next()?.split(" (").next()?.trim();
+                    (!name.is_empty()).then(|| name.to_string())
+                });
+        }
+        Ok(how)
+    }
+
+    fn command(&self) -> Command {
+        let mut cmd = Command::new(&self.cargo);
+        if let Some(home) = &self.cargo_home {
+            cmd.env("CARGO_HOME", home);
+        }
+        if let Some(toolchain) = &self.toolchain {
+            cmd.env("RUSTUP_TOOLCHAIN", toolchain);
+        }
+        cmd
     }
 }
 
@@ -87,13 +130,10 @@ impl Verdict {
 pub fn cargo_check(root: &Path, lockfile_path: &str, how: &CargoRun) -> Verdict {
     let dir = root.join(lockfile_path);
     let dir = dir.parent().unwrap_or(root);
-    let mut cmd = Command::new(&how.cargo);
+    let mut cmd = how.command();
     cmd.current_dir(dir)
         .args(["metadata", "--locked", "--format-version", "1"])
         .env("CARGO_TERM_COLOR", "never");
-    if let Some(home) = &how.cargo_home {
-        cmd.env("CARGO_HOME", home);
-    }
     match run(cmd, CARGO_TIMEOUT) {
         Ok(r) if r.ok() => Verdict::Accepted,
         Ok(r) => Verdict::of_failure(r.stderr_text()),
@@ -344,7 +384,13 @@ impl Preparer<'_> {
 }
 
 /// Audits one replayed case. `None` if lockmerge wrote nothing to audit.
-fn audit_case(case: &Case, replayed: &Replayed, class: Class, opts: &AuditOpts) -> Option<Audited> {
+fn audit_case(
+    case: &Case,
+    replayed: &Replayed,
+    class: Class,
+    cargo: &CargoRun,
+    opts: &AuditOpts,
+) -> Option<Audited> {
     let (Run::Clean(lock), Run::Clean(swapped)) = (&replayed.lm, &replayed.lm_swapped) else {
         return None;
     };
@@ -387,7 +433,7 @@ fn audit_case(case: &Case, replayed: &Replayed, class: Class, opts: &AuditOpts) 
     let preparer = Preparer {
         case,
         original,
-        how: &opts.cargo,
+        how: cargo,
     };
     // Both branch orders are lockfiles lockmerge writes.
     let mut locks = vec![lock.as_slice()];
@@ -399,7 +445,7 @@ fn audit_case(case: &Case, replayed: &Replayed, class: Class, opts: &AuditOpts) 
 }
 
 fn cargo_version(how: &CargoRun) -> Result<String, String> {
-    let mut cmd = Command::new(&how.cargo);
+    let mut cmd = how.command();
     cmd.arg("--version");
     match run(cmd, CARGO_TIMEOUT) {
         Ok(r) if r.ok() => Ok(String::from_utf8_lossy(&r.stdout).trim().to_string()),
@@ -413,6 +459,7 @@ fn run_one(
     id: &str,
     dir: &Path,
     driver: &Path,
+    cargo: &CargoRun,
     opts: &AuditOpts,
 ) -> Result<Option<Audited>, String> {
     let case = load_case(eco, id, dir)?;
@@ -449,14 +496,15 @@ fn run_one(
             verdict.detail
         ));
     }
-    Ok(audit_case(&case, &replayed, verdict.class, opts))
+    Ok(audit_case(&case, &replayed, verdict.class, cargo, opts))
 }
 
 /// Replays every Cargo case and audits each lockfile lockmerge wrote.
 pub fn audit(opts: &AuditOpts) -> Result<AuditReport, String> {
     let driver = driver_dir(opts.driver_bin.as_ref())?;
+    let cargo = opts.cargo.pinned()?;
     let mut report = AuditReport {
-        cargo_version: cargo_version(&opts.cargo)?,
+        cargo_version: cargo_version(&cargo)?,
         ..AuditReport::default()
     };
     let mut todo = Vec::new();
@@ -481,7 +529,7 @@ pub fn audit(opts: &AuditOpts) -> Result<AuditReport, String> {
                     let Some((eco, id, dir)) = todo.get(i) else {
                         break;
                     };
-                    let result = run_one(eco, id, dir, &driver, opts);
+                    let result = run_one(eco, id, dir, &driver, &cargo, opts);
                     if let Ok(Some(a)) = &result {
                         eprintln!("{}: {}", a.id, a.outcome.name());
                     }

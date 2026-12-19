@@ -29,7 +29,7 @@ The wrong merges of ADR 0030, and a neighbor of each that merges, are audit case
 
 - A repository whose committed lockfile is stale at a parent, or that current Cargo cannot read, is never judged. A wrong merge there stays hidden; the report lists the case so the owner sees it.
 - A Cargo message not in the list makes a real failure look like a preparation failure. The list is extended when one is seen.
-- The audit uses whatever Cargo runs it, not the version that wrote the lockfiles. The report names it.
+- The audit uses the Cargo of the directory it is run from (under rustup, that directory's toolchain), not the version that wrote the lockfiles. The report names it.
 - The audit is not a required check.
 
 ## References
